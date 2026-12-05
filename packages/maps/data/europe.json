@@ -1,0 +1,1366 @@
+{
+  "id": "europe",
+  "name": "Europe",
+  "nations": [
+    {
+      "id": "england",
+      "name": "England",
+      "color": "#7a1f3d"
+    },
+    {
+      "id": "france",
+      "name": "France",
+      "color": "#2b6cb0"
+    },
+    {
+      "id": "germany",
+      "name": "Germany",
+      "color": "#4a4a4a"
+    },
+    {
+      "id": "italy",
+      "name": "Italy",
+      "color": "#2f855a"
+    },
+    {
+      "id": "austria",
+      "name": "Austria-Hungary",
+      "color": "#c53030"
+    },
+    {
+      "id": "russia",
+      "name": "Russia",
+      "color": "#d6d6d6"
+    },
+    {
+      "id": "turkey",
+      "name": "Turkey",
+      "color": "#d69e2e"
+    }
+  ],
+  "provinces": [
+    {
+      "id": "adr",
+      "name": "Adriatic Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "aeg",
+      "name": "Aegean Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "bal",
+      "name": "Baltic Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "bar",
+      "name": "Barents Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "bla",
+      "name": "Black Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "eas",
+      "name": "Eastern Mediterranean",
+      "kind": "sea"
+    },
+    {
+      "id": "eng",
+      "name": "English Channel",
+      "kind": "sea"
+    },
+    {
+      "id": "bot",
+      "name": "Gulf of Bothnia",
+      "kind": "sea"
+    },
+    {
+      "id": "gol",
+      "name": "Gulf of Lyon",
+      "kind": "sea"
+    },
+    {
+      "id": "hel",
+      "name": "Helgoland Bight",
+      "kind": "sea"
+    },
+    {
+      "id": "ion",
+      "name": "Ionian Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "iri",
+      "name": "Irish Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "mao",
+      "name": "Mid-Atlantic Ocean",
+      "kind": "sea"
+    },
+    {
+      "id": "nao",
+      "name": "North Atlantic Ocean",
+      "kind": "sea"
+    },
+    {
+      "id": "nth",
+      "name": "North Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "nwg",
+      "name": "Norwegian Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "ska",
+      "name": "Skagerrak",
+      "kind": "sea"
+    },
+    {
+      "id": "tys",
+      "name": "Tyrrhenian Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "wes",
+      "name": "Western Mediterranean",
+      "kind": "sea"
+    },
+    {
+      "id": "boh",
+      "name": "Bohemia",
+      "kind": "land"
+    },
+    {
+      "id": "bud",
+      "name": "Budapest",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "austria"
+    },
+    {
+      "id": "bur",
+      "name": "Burgundy",
+      "kind": "land"
+    },
+    {
+      "id": "gal",
+      "name": "Galicia",
+      "kind": "land"
+    },
+    {
+      "id": "mos",
+      "name": "Moscow",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "russia"
+    },
+    {
+      "id": "mun",
+      "name": "Munich",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "germany"
+    },
+    {
+      "id": "par",
+      "name": "Paris",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "france"
+    },
+    {
+      "id": "ruh",
+      "name": "Ruhr",
+      "kind": "land"
+    },
+    {
+      "id": "ser",
+      "name": "Serbia",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "sil",
+      "name": "Silesia",
+      "kind": "land"
+    },
+    {
+      "id": "tyl",
+      "name": "Tyrolia",
+      "kind": "land"
+    },
+    {
+      "id": "ukr",
+      "name": "Ukraine",
+      "kind": "land"
+    },
+    {
+      "id": "vie",
+      "name": "Vienna",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "austria"
+    },
+    {
+      "id": "war",
+      "name": "Warsaw",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "russia"
+    },
+    {
+      "id": "alb",
+      "name": "Albania",
+      "kind": "coastal"
+    },
+    {
+      "id": "ank",
+      "name": "Ankara",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "turkey"
+    },
+    {
+      "id": "apu",
+      "name": "Apulia",
+      "kind": "coastal"
+    },
+    {
+      "id": "arm",
+      "name": "Armenia",
+      "kind": "coastal"
+    },
+    {
+      "id": "bel",
+      "name": "Belgium",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "ber",
+      "name": "Berlin",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "germany"
+    },
+    {
+      "id": "bre",
+      "name": "Brest",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "france"
+    },
+    {
+      "id": "bul",
+      "name": "Bulgaria",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "coasts": [
+        "ec",
+        "sc"
+      ]
+    },
+    {
+      "id": "con",
+      "name": "Constantinople",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "turkey"
+    },
+    {
+      "id": "cly",
+      "name": "Clyde",
+      "kind": "coastal"
+    },
+    {
+      "id": "den",
+      "name": "Denmark",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "edi",
+      "name": "Edinburgh",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "england"
+    },
+    {
+      "id": "fin",
+      "name": "Finland",
+      "kind": "coastal"
+    },
+    {
+      "id": "gas",
+      "name": "Gascony",
+      "kind": "coastal"
+    },
+    {
+      "id": "gre",
+      "name": "Greece",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "hol",
+      "name": "Holland",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "kie",
+      "name": "Kiel",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "germany"
+    },
+    {
+      "id": "lvp",
+      "name": "Liverpool",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "england"
+    },
+    {
+      "id": "lvn",
+      "name": "Livonia",
+      "kind": "coastal"
+    },
+    {
+      "id": "lon",
+      "name": "London",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "england"
+    },
+    {
+      "id": "mar",
+      "name": "Marseilles",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "france"
+    },
+    {
+      "id": "naf",
+      "name": "North Africa",
+      "kind": "coastal"
+    },
+    {
+      "id": "nap",
+      "name": "Naples",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "italy"
+    },
+    {
+      "id": "nwy",
+      "name": "Norway",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "pic",
+      "name": "Picardy",
+      "kind": "coastal"
+    },
+    {
+      "id": "pie",
+      "name": "Piedmont",
+      "kind": "coastal"
+    },
+    {
+      "id": "por",
+      "name": "Portugal",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "pru",
+      "name": "Prussia",
+      "kind": "coastal"
+    },
+    {
+      "id": "rom",
+      "name": "Rome",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "italy"
+    },
+    {
+      "id": "rum",
+      "name": "Rumania",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "sev",
+      "name": "Sevastopol",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "russia"
+    },
+    {
+      "id": "smy",
+      "name": "Smyrna",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "turkey"
+    },
+    {
+      "id": "spa",
+      "name": "Spain",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "coasts": [
+        "nc",
+        "sc"
+      ]
+    },
+    {
+      "id": "stp",
+      "name": "St Petersburg",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "russia",
+      "coasts": [
+        "nc",
+        "sc"
+      ]
+    },
+    {
+      "id": "swe",
+      "name": "Sweden",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "syr",
+      "name": "Syria",
+      "kind": "coastal"
+    },
+    {
+      "id": "tri",
+      "name": "Trieste",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "austria"
+    },
+    {
+      "id": "tun",
+      "name": "Tunis",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "tus",
+      "name": "Tuscany",
+      "kind": "coastal"
+    },
+    {
+      "id": "ven",
+      "name": "Venice",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "italy"
+    },
+    {
+      "id": "yor",
+      "name": "Yorkshire",
+      "kind": "coastal"
+    },
+    {
+      "id": "wal",
+      "name": "Wales",
+      "kind": "coastal"
+    }
+  ],
+  "armyAdjacency": {
+    "adr": [],
+    "aeg": [],
+    "alb": [
+      "gre",
+      "ser",
+      "tri"
+    ],
+    "ank": [
+      "arm",
+      "con",
+      "smy"
+    ],
+    "apu": [
+      "nap",
+      "rom",
+      "ven"
+    ],
+    "arm": [
+      "ank",
+      "sev",
+      "smy",
+      "syr"
+    ],
+    "bal": [],
+    "bar": [],
+    "bel": [
+      "bur",
+      "hol",
+      "pic",
+      "ruh"
+    ],
+    "ber": [
+      "kie",
+      "mun",
+      "pru",
+      "sil"
+    ],
+    "bla": [],
+    "boh": [
+      "gal",
+      "mun",
+      "sil",
+      "tyl",
+      "vie"
+    ],
+    "bot": [],
+    "bre": [
+      "gas",
+      "par",
+      "pic"
+    ],
+    "bud": [
+      "gal",
+      "rum",
+      "ser",
+      "tri",
+      "vie"
+    ],
+    "bul": [
+      "con",
+      "gre",
+      "rum",
+      "ser"
+    ],
+    "bur": [
+      "bel",
+      "gas",
+      "mar",
+      "mun",
+      "par",
+      "pic",
+      "ruh"
+    ],
+    "cly": [
+      "edi",
+      "lvp"
+    ],
+    "con": [
+      "ank",
+      "bul",
+      "smy"
+    ],
+    "den": [
+      "kie",
+      "swe"
+    ],
+    "eas": [],
+    "edi": [
+      "cly",
+      "lvp",
+      "yor"
+    ],
+    "eng": [],
+    "fin": [
+      "nwy",
+      "stp",
+      "swe"
+    ],
+    "gal": [
+      "boh",
+      "bud",
+      "rum",
+      "sil",
+      "ukr",
+      "vie",
+      "war"
+    ],
+    "gas": [
+      "bre",
+      "bur",
+      "mar",
+      "par",
+      "spa"
+    ],
+    "gol": [],
+    "gre": [
+      "alb",
+      "bul",
+      "ser"
+    ],
+    "hel": [],
+    "hol": [
+      "bel",
+      "kie",
+      "ruh"
+    ],
+    "ion": [],
+    "iri": [],
+    "kie": [
+      "ber",
+      "den",
+      "hol",
+      "mun",
+      "ruh"
+    ],
+    "lon": [
+      "wal",
+      "yor"
+    ],
+    "lvn": [
+      "mos",
+      "pru",
+      "stp",
+      "war"
+    ],
+    "lvp": [
+      "cly",
+      "edi",
+      "wal",
+      "yor"
+    ],
+    "mao": [],
+    "mar": [
+      "bur",
+      "gas",
+      "pie",
+      "spa"
+    ],
+    "mos": [
+      "lvn",
+      "sev",
+      "stp",
+      "ukr",
+      "war"
+    ],
+    "mun": [
+      "ber",
+      "boh",
+      "bur",
+      "kie",
+      "ruh",
+      "sil",
+      "tyl"
+    ],
+    "naf": [
+      "tun"
+    ],
+    "nao": [],
+    "nap": [
+      "apu",
+      "rom"
+    ],
+    "nth": [],
+    "nwg": [],
+    "nwy": [
+      "fin",
+      "stp",
+      "swe"
+    ],
+    "par": [
+      "bre",
+      "bur",
+      "gas",
+      "pic"
+    ],
+    "pic": [
+      "bel",
+      "bre",
+      "bur",
+      "par"
+    ],
+    "pie": [
+      "mar",
+      "tus",
+      "tyl",
+      "ven"
+    ],
+    "por": [
+      "spa"
+    ],
+    "pru": [
+      "ber",
+      "lvn",
+      "sil",
+      "war"
+    ],
+    "rom": [
+      "apu",
+      "nap",
+      "tus",
+      "ven"
+    ],
+    "ruh": [
+      "bel",
+      "bur",
+      "hol",
+      "kie",
+      "mun"
+    ],
+    "rum": [
+      "bud",
+      "bul",
+      "gal",
+      "ser",
+      "sev",
+      "ukr"
+    ],
+    "ser": [
+      "alb",
+      "bud",
+      "bul",
+      "gre",
+      "rum",
+      "tri"
+    ],
+    "sev": [
+      "arm",
+      "mos",
+      "rum",
+      "ukr"
+    ],
+    "sil": [
+      "ber",
+      "boh",
+      "gal",
+      "mun",
+      "pru",
+      "war"
+    ],
+    "ska": [],
+    "smy": [
+      "ank",
+      "arm",
+      "con",
+      "syr"
+    ],
+    "spa": [
+      "gas",
+      "mar",
+      "por"
+    ],
+    "stp": [
+      "fin",
+      "lvn",
+      "mos",
+      "nwy"
+    ],
+    "swe": [
+      "den",
+      "fin",
+      "nwy"
+    ],
+    "syr": [
+      "arm",
+      "smy"
+    ],
+    "tri": [
+      "alb",
+      "bud",
+      "ser",
+      "tyl",
+      "ven",
+      "vie"
+    ],
+    "tun": [
+      "naf"
+    ],
+    "tus": [
+      "pie",
+      "rom",
+      "ven"
+    ],
+    "tyl": [
+      "boh",
+      "mun",
+      "pie",
+      "tri",
+      "ven",
+      "vie"
+    ],
+    "tys": [],
+    "ukr": [
+      "gal",
+      "mos",
+      "rum",
+      "sev",
+      "war"
+    ],
+    "ven": [
+      "apu",
+      "pie",
+      "rom",
+      "tri",
+      "tus",
+      "tyl"
+    ],
+    "vie": [
+      "boh",
+      "bud",
+      "gal",
+      "tri",
+      "tyl"
+    ],
+    "wal": [
+      "lon",
+      "lvp",
+      "yor"
+    ],
+    "war": [
+      "gal",
+      "lvn",
+      "mos",
+      "pru",
+      "sil",
+      "ukr"
+    ],
+    "wes": [],
+    "yor": [
+      "edi",
+      "lon",
+      "lvp",
+      "wal"
+    ]
+  },
+  "fleetAdjacency": {
+    "adr": [
+      "alb",
+      "apu",
+      "ion",
+      "tri",
+      "ven"
+    ],
+    "aeg": [
+      "bul/sc",
+      "con",
+      "eas",
+      "gre",
+      "ion",
+      "smy"
+    ],
+    "alb": [
+      "adr",
+      "gre",
+      "ion",
+      "tri"
+    ],
+    "ank": [
+      "arm",
+      "bla",
+      "con"
+    ],
+    "apu": [
+      "adr",
+      "ion",
+      "nap",
+      "ven"
+    ],
+    "arm": [
+      "ank",
+      "bla",
+      "sev"
+    ],
+    "bal": [
+      "ber",
+      "bot",
+      "den",
+      "kie",
+      "lvn",
+      "pru",
+      "swe"
+    ],
+    "bar": [
+      "nwg",
+      "nwy",
+      "stp/nc"
+    ],
+    "bel": [
+      "eng",
+      "hol",
+      "nth",
+      "pic"
+    ],
+    "ber": [
+      "bal",
+      "kie",
+      "pru"
+    ],
+    "bla": [
+      "ank",
+      "arm",
+      "bul/ec",
+      "con",
+      "rum",
+      "sev"
+    ],
+    "bot": [
+      "bal",
+      "fin",
+      "lvn",
+      "stp/sc",
+      "swe"
+    ],
+    "bre": [
+      "eng",
+      "gas",
+      "mao",
+      "pic"
+    ],
+    "bul/ec": [
+      "bla",
+      "con",
+      "rum"
+    ],
+    "bul/sc": [
+      "aeg",
+      "con",
+      "gre"
+    ],
+    "cly": [
+      "edi",
+      "lvp",
+      "nao",
+      "nwg"
+    ],
+    "con": [
+      "aeg",
+      "ank",
+      "bla",
+      "bul/ec",
+      "bul/sc",
+      "smy"
+    ],
+    "den": [
+      "bal",
+      "hel",
+      "kie",
+      "nth",
+      "ska",
+      "swe"
+    ],
+    "eas": [
+      "aeg",
+      "ion",
+      "smy",
+      "syr"
+    ],
+    "edi": [
+      "cly",
+      "nth",
+      "nwg",
+      "yor"
+    ],
+    "eng": [
+      "bel",
+      "bre",
+      "iri",
+      "lon",
+      "mao",
+      "nth",
+      "pic",
+      "wal"
+    ],
+    "fin": [
+      "bot",
+      "stp/sc",
+      "swe"
+    ],
+    "gas": [
+      "bre",
+      "mao",
+      "spa/nc"
+    ],
+    "gol": [
+      "mar",
+      "pie",
+      "spa/sc",
+      "tus",
+      "tys",
+      "wes"
+    ],
+    "gre": [
+      "aeg",
+      "alb",
+      "bul/sc",
+      "ion"
+    ],
+    "hel": [
+      "den",
+      "hol",
+      "kie",
+      "nth"
+    ],
+    "hol": [
+      "bel",
+      "hel",
+      "kie",
+      "nth"
+    ],
+    "ion": [
+      "adr",
+      "aeg",
+      "alb",
+      "apu",
+      "eas",
+      "gre",
+      "nap",
+      "tun",
+      "tys"
+    ],
+    "iri": [
+      "eng",
+      "lvp",
+      "mao",
+      "nao",
+      "wal"
+    ],
+    "kie": [
+      "bal",
+      "ber",
+      "den",
+      "hel",
+      "hol"
+    ],
+    "lon": [
+      "eng",
+      "nth",
+      "wal",
+      "yor"
+    ],
+    "lvn": [
+      "bal",
+      "bot",
+      "pru",
+      "stp/sc"
+    ],
+    "lvp": [
+      "cly",
+      "iri",
+      "nao",
+      "wal"
+    ],
+    "mao": [
+      "bre",
+      "eng",
+      "gas",
+      "iri",
+      "naf",
+      "nao",
+      "por",
+      "spa/nc",
+      "spa/sc",
+      "wes"
+    ],
+    "mar": [
+      "gol",
+      "pie",
+      "spa/sc"
+    ],
+    "naf": [
+      "mao",
+      "tun",
+      "wes"
+    ],
+    "nao": [
+      "cly",
+      "iri",
+      "lvp",
+      "mao",
+      "nwg"
+    ],
+    "nap": [
+      "apu",
+      "ion",
+      "rom",
+      "tys"
+    ],
+    "nth": [
+      "bel",
+      "den",
+      "edi",
+      "eng",
+      "hel",
+      "hol",
+      "lon",
+      "nwg",
+      "nwy",
+      "ska",
+      "yor"
+    ],
+    "nwg": [
+      "bar",
+      "cly",
+      "edi",
+      "nao",
+      "nth",
+      "nwy"
+    ],
+    "nwy": [
+      "bar",
+      "nth",
+      "nwg",
+      "ska",
+      "stp/nc",
+      "swe"
+    ],
+    "pic": [
+      "bel",
+      "bre",
+      "eng"
+    ],
+    "pie": [
+      "gol",
+      "mar",
+      "tus"
+    ],
+    "por": [
+      "mao",
+      "spa/nc",
+      "spa/sc"
+    ],
+    "pru": [
+      "bal",
+      "ber",
+      "lvn"
+    ],
+    "rom": [
+      "nap",
+      "tus",
+      "tys"
+    ],
+    "rum": [
+      "bla",
+      "bul/ec",
+      "sev"
+    ],
+    "sev": [
+      "arm",
+      "bla",
+      "rum"
+    ],
+    "ska": [
+      "den",
+      "nth",
+      "nwy",
+      "swe"
+    ],
+    "smy": [
+      "aeg",
+      "con",
+      "eas",
+      "syr"
+    ],
+    "spa/nc": [
+      "gas",
+      "mao",
+      "por"
+    ],
+    "spa/sc": [
+      "gol",
+      "mao",
+      "mar",
+      "por",
+      "wes"
+    ],
+    "stp/nc": [
+      "bar",
+      "nwy"
+    ],
+    "stp/sc": [
+      "bot",
+      "fin",
+      "lvn"
+    ],
+    "swe": [
+      "bal",
+      "bot",
+      "den",
+      "fin",
+      "nwy",
+      "ska"
+    ],
+    "syr": [
+      "eas",
+      "smy"
+    ],
+    "tri": [
+      "adr",
+      "alb",
+      "ven"
+    ],
+    "tun": [
+      "ion",
+      "naf",
+      "tys",
+      "wes"
+    ],
+    "tus": [
+      "gol",
+      "pie",
+      "rom",
+      "tys"
+    ],
+    "tys": [
+      "gol",
+      "ion",
+      "nap",
+      "rom",
+      "tun",
+      "tus",
+      "wes"
+    ],
+    "ven": [
+      "adr",
+      "apu",
+      "tri"
+    ],
+    "wal": [
+      "eng",
+      "iri",
+      "lon",
+      "lvp"
+    ],
+    "wes": [
+      "gol",
+      "mao",
+      "naf",
+      "spa/sc",
+      "tun",
+      "tys"
+    ],
+    "yor": [
+      "edi",
+      "lon",
+      "nth"
+    ]
+  },
+  "startingUnits": [
+    {
+      "nation": "england",
+      "type": "fleet",
+      "province": "lon"
+    },
+    {
+      "nation": "england",
+      "type": "fleet",
+      "province": "edi"
+    },
+    {
+      "nation": "england",
+      "type": "army",
+      "province": "lvp"
+    },
+    {
+      "nation": "france",
+      "type": "fleet",
+      "province": "bre"
+    },
+    {
+      "nation": "france",
+      "type": "army",
+      "province": "par"
+    },
+    {
+      "nation": "france",
+      "type": "army",
+      "province": "mar"
+    },
+    {
+      "nation": "germany",
+      "type": "fleet",
+      "province": "kie"
+    },
+    {
+      "nation": "germany",
+      "type": "army",
+      "province": "ber"
+    },
+    {
+      "nation": "germany",
+      "type": "army",
+      "province": "mun"
+    },
+    {
+      "nation": "italy",
+      "type": "fleet",
+      "province": "nap"
+    },
+    {
+      "nation": "italy",
+      "type": "army",
+      "province": "rom"
+    },
+    {
+      "nation": "italy",
+      "type": "army",
+      "province": "ven"
+    },
+    {
+      "nation": "austria",
+      "type": "fleet",
+      "province": "tri"
+    },
+    {
+      "nation": "austria",
+      "type": "army",
+      "province": "vie"
+    },
+    {
+      "nation": "austria",
+      "type": "army",
+      "province": "bud"
+    },
+    {
+      "nation": "russia",
+      "type": "fleet",
+      "province": "stp",
+      "coast": "sc"
+    },
+    {
+      "nation": "russia",
+      "type": "fleet",
+      "province": "sev"
+    },
+    {
+      "nation": "russia",
+      "type": "army",
+      "province": "mos"
+    },
+    {
+      "nation": "russia",
+      "type": "army",
+      "province": "war"
+    },
+    {
+      "nation": "turkey",
+      "type": "fleet",
+      "province": "ank"
+    },
+    {
+      "nation": "turkey",
+      "type": "army",
+      "province": "con"
+    },
+    {
+      "nation": "turkey",
+      "type": "army",
+      "province": "smy"
+    }
+  ]
+}
