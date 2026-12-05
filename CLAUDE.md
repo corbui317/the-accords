@@ -7,6 +7,7 @@ A web strategy game for friends, played with the classic Diplomacy rules on a ch
 - Issue tracker: GitHub Issues, see `docs/agents/issue-tracker.md`.
 - Triage labels: see `docs/agents/triage-labels.md`.
 - Domain docs: see `docs/agents/domain.md`.
+- Setup and environment variables: see `docs/setup.md`.
 
 ## Rules for every change
 
