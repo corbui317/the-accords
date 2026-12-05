@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { admin, inviteCode, newPlayer, passDeadline, waitFor } from './support';
+import { admin, newPlayer, waitFor } from './support';
 import { localSupabase } from '../e2e/support/local-supabase';
 
 // The two functions the database calls on a schedule accept only a secret key on `apikey`.
@@ -50,31 +52,43 @@ describe.each(scheduled)('%s', (fn) => {
   });
 });
 
+// Runs SQL as the database owner in the local database container (the same way
+// scripts/local-scheduler-key.mjs does); pg_net's response table is not reachable over the API.
+function psql(sql: string): string {
+  return execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'supabase_db_the-accords',
+      'psql',
+      '-U',
+      'postgres',
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    { input: sql, encoding: 'utf8' },
+  ).trim();
+}
+
 describe('the database calling the scheduled functions with the key from Vault', () => {
-  // poke_resolver (every minute, from pg_cron) is the only thing that can resolve this Phase:
-  // nobody calls the function here. It reads the secret key from Vault (there is no key in
-  // service_config any more) and sends it on `apikey`.
-  it('resolves a Phase at its Deadline by itself', async () => {
-    const ada = await newPlayer('Ada');
-    const bo = await newPlayer('Bo');
-    const gameId = await ada.service.createGame('Vault', {
-      nation_assignment: 'pick',
-      orders_minutes: 60,
-      retreats_minutes: 30,
-      adjustments_minutes: 45,
-    });
-    await bo.service.joinGame(await inviteCode(ada, gameId));
-    await ada.service.claimNation(gameId, 'england');
-    await bo.service.claimNation(gameId, 'france');
-    const phaseId = await ada.service.startGame(gameId);
-    await passDeadline(phaseId);
+  // poke_resolver is what pg_cron runs every minute. It reads the secret key from Vault and sends
+  // it on `apikey` through pg_net. Other tests sweep every Phase themselves, so resolving a Phase
+  // would prove nothing here. Instead this asks about a Phase id that only this test knows: the
+  // function's answer to that id (200, "no such Phase") can only come from the database's own
+  // call, and only if the function accepted the key it sent.
+  it('is accepted by resolve-phases when the database sends it from Vault', async () => {
+    const marker = randomUUID();
+    const { error } = await admin().rpc('poke_resolver', { p_phase: marker });
+    expect(error).toBeNull();
     await waitFor(
-      'the scheduled job to resolve the Phase',
-      async () => {
-        const { data } = await admin().from('phases').select('resolved_at').eq('id', phaseId);
-        return data?.[0]?.resolved_at ?? false;
-      },
-      90_000,
+      'the database call to be answered by resolve-phases',
+      async () =>
+        psql(
+          `select status_code from net._http_response where content like '%${marker}%' and status_code = 200;`,
+        ) === '200' || false,
+      30_000,
     );
-  }, 100_000);
+  }, 40_000);
 });
