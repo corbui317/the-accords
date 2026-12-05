@@ -33,9 +33,100 @@ describe('DATC 6.C circular movement', () => {
     ]);
   });
 
-  it.todo(
-    '6.C.4 a circular movement with an attacked convoy (needs Convoys: see 6.C in the convoy tests)',
-  );
+  it('6.C.4 a circular movement through an attacked convoy still moves', () => {
+    const r = play('austria: A tri, A ser; turkey: A bul, F aeg, F ion, F adr; italy: F nap', [
+      'A tri - ser',
+      'A ser - bul',
+      'A bul - tri',
+      'F aeg C A bul - tri',
+      'F ion C A bul - tri',
+      'F adr C A bul - tri',
+      'F nap - ion',
+    ]);
+    expect(r.outcome('F nap - ion')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect(['tri', 'ser', 'bul', 'aeg', 'ion', 'adr', 'nap'].map((p) => r.at(p))).toEqual([
+      'A tri',
+      'A ser',
+      'A bul',
+      'F aeg',
+      'F ion',
+      'F adr',
+      'F nap',
+    ]);
+    expect([r.nationAt('tri'), r.nationAt('ser'), r.nationAt('bul')]).toEqual([
+      'turkey',
+      'austria',
+      'austria',
+    ]);
+  });
+
+  it('6.C.5 a circular movement is disrupted when its convoy is dislodged', () => {
+    const r = play(
+      'austria: A tri, A ser; turkey: A bul, F aeg, F ion, F adr; italy: F nap, F tun',
+      [
+        'A tri - ser',
+        'A ser - bul',
+        'A bul - tri',
+        'F aeg C A bul - tri',
+        'F ion C A bul - tri',
+        'F adr C A bul - tri',
+        'F nap - ion',
+        'F tun S F nap - ion',
+      ],
+    );
+    expect(r.dislodged()).toEqual(['ion']);
+    expect(r.outcome('A bul - tri')).toBe('failed');
+    expect(['tri', 'ser', 'bul', 'aeg', 'adr', 'tun'].map((p) => r.at(p))).toEqual([
+      'A tri',
+      'A ser',
+      'A bul',
+      'F aeg',
+      'F adr',
+      'F tun',
+    ]);
+    expect([r.nationAt('tri'), r.nationAt('ser'), r.nationAt('bul'), r.nationAt('ion')]).toEqual([
+      'austria',
+      'austria',
+      'turkey',
+      'italy',
+    ]);
+  });
+
+  it('6.C.6 two Armies swap places with a convoy each', () => {
+    const r = play('england: F nth, A lon; france: F eng, A bel', [
+      'F nth C A lon - bel',
+      'A lon - bel',
+      'F eng C A bel - lon',
+      'A bel - lon',
+    ]);
+    expect(r.outcome('A lon - bel')).toBe('succeeded');
+    expect(r.outcome('A bel - lon')).toBe('succeeded');
+    expect([r.at('bel'), r.nationAt('bel'), r.at('lon'), r.nationAt('lon')]).toEqual([
+      'A bel',
+      'england',
+      'A lon',
+      'france',
+    ]);
+  });
+
+  it('6.C.7 a disrupted swap of two convoyed Armies', () => {
+    const r = play('england: F nth, A lon; france: F eng, A bel, A bur', [
+      'F nth C A lon - bel',
+      'A lon - bel',
+      'F eng C A bel - lon',
+      'A bel - lon',
+      'A bur - bel',
+    ]);
+    expect(r.outcome('A lon - bel')).toBe('bounced');
+    expect(r.outcome('A bur - bel')).toBe('bounced');
+    expect([r.nationAt('lon'), r.nationAt('bel'), r.nationAt('bur')]).toEqual([
+      'england',
+      'france',
+      'france',
+    ]);
+    expect(r.dislodged()).toEqual([]);
+  });
 });
 
 describe('Long cycles', () => {
