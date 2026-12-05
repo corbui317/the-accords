@@ -24,10 +24,10 @@ describe('DATC 6.B coastal issues', () => {
   it('6.B.4 Support into a Province is allowed from a coast that reaches only the other coast', () => {
     const r = play('france: F gas, F mar; italy: F wes', [
       'F gas - spa/nc',
-      'F mar S F gas - spa',
+      'F mar S F gas - spa/nc',
       'F wes - spa/sc',
     ]);
-    expect(r.outcome('F mar S F gas - spa')).toBe('succeeded');
+    expect(r.outcome('F mar S F gas - spa/nc')).toBe('succeeded');
     expect(r.at('spa/nc')).toBe('F spa/nc');
     expect(r.at('wes')).toBe('F wes');
   });

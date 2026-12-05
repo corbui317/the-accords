@@ -81,7 +81,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.at('swe')).toBe('A swe');
   });
 
-  it('6.D.7 Support to hold cannot be given to a Unit that is moving', () => {
+  it('Support to hold cannot be given to a Unit that is moving, even without a second Army', () => {
     const r = play('germany: F bal, F ber; russia: F lvn, F bot, F swe', [
       'F bal - swe',
       'F ber S F bal',
@@ -95,7 +95,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.dislodged()).toEqual(['bal']);
   });
 
-  it('6.D.8 a failed convoyed Army cannot receive Support to hold', () => {
+  it('an Army whose Move fails cannot receive Support to hold', () => {
     const r = play('austria: F ion, A ser, A alb; turkey: A gre, A bul', [
       'F ion H',
       'A ser S A alb - gre',
@@ -109,7 +109,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.dislodged()).toEqual(['gre']);
   });
 
-  it('6.D.9 Support to a Move cannot be given to a Unit that holds', () => {
+  it('Support to a Move cannot be given to a Unit that holds, with Venice attacking Trieste', () => {
     const r = play('austria: A alb, A tri; italy: A ven, A tyl', [
       'A alb S A tri - ser',
       'A tri H',
@@ -168,7 +168,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.at('adr')).toBeUndefined();
   });
 
-  it('6.D.14 Support from the defending Nation is not enough to dislodge, even with other Support cut', () => {
+  it('Support from the defending Nation is not enough to dislodge, even with other Support cut', () => {
     const r = play('austria: F tri, A vie; italy: A ven, A tyl; germany: A mun', [
       'F tri H',
       'A vie S A ven - tri',
@@ -181,7 +181,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.dislodged()).toEqual([]);
   });
 
-  it('6.D.15 the defender cannot cut Support for an attack on itself', () => {
+  it('an Army cannot cut Support for an attack on its own Province', () => {
     const r = play('russia: F con, F bla; turkey: A ank', [
       'F con S F bla - ank',
       'F bla - ank',
@@ -211,7 +211,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.standoffs()).toEqual(['ank']);
   });
 
-  it('6.D.20 a Unit cannot cut the Support of its own Nation', () => {
+  it('a Unit cannot cut the Support of its own Nation when the supported Fleet holds', () => {
     const r = play('england: F lon, F nth, A yor; france: F eng, F bel', [
       'F lon S F nth',
       'F nth H',
@@ -252,7 +252,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.dislodged()).toEqual(['kie']);
   });
 
-  it('6.D.24 an impossible Army move cannot be supported', () => {
+  it('an impossible Army move into the Gulf of Lyon cannot be supported, with Tyrrhenian attack', () => {
     const r = play('france: A mar, F spa/sc; italy: F gol, F tys', [
       'A mar - gol',
       'F spa/sc S A mar - gol',
@@ -279,7 +279,7 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.nationAt('ser')).toBe('turkey');
   });
 
-  it('6.D.34 Support targeting its own Province is not allowed', () => {
+  it('Support for a Move into the supporter own Province is not allowed, with a Fleet in the Baltic', () => {
     const r = play('germany: A ber, A sil, F bal; russia: A pru', [
       'A ber S A pru - ber',
       'A sil S A pru - ber',
@@ -291,13 +291,360 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.dislodged()).toEqual([]);
   });
 
-  // The DATC document could not be downloaded in this environment, so these cases are
-  // listed by number and left for a later pass rather than restated from uncertain memory.
-  it.todo(
-    '6.D.16 convoying a Unit to dislodge a Unit of the same Nation is allowed (needs Convoys)',
-  );
-  it.todo('6.D.18 a surviving Unit will sustain Support');
-  it.todo('6.D.19 a Unit that survives in an alternative way still sustains Support');
-  it.todo('6.D.23 an impossible coast Move cannot be supported');
-  it.todo('6.D.25 to 6.D.32 failing, impossible and missing-Fleet Support variants');
+  it('6.D.7 Support to hold cannot be given to a Unit that is moving', () => {
+    const r = play('germany: F bal, F pru; russia: F lvn, F bot, A fin', [
+      'F bal - swe',
+      'F pru S F bal',
+      'F lvn - bal',
+      'F bot S F lvn - bal',
+      'A fin - swe',
+    ]);
+    expect(r.outcome('F bal - swe')).toBe('dislodged');
+    expect(r.outcome('A fin - swe')).toBe('bounced');
+    expect(r.outcome('F pru S F bal')).toBe('failed');
+    expect(r.dislodged()).toEqual(['bal']);
+    expect([r.at('bal'), r.nationAt('bal'), r.at('pru'), r.at('bot'), r.at('fin')]).toEqual([
+      'F bal',
+      'russia',
+      'F pru',
+      'F bot',
+      'A fin',
+    ]);
+  });
+
+  it('6.D.8 a failed convoy cannot receive Support to hold', () => {
+    // The Army tried to move, so Bulgaria's Support to hold does nothing. Greece to Naples is a
+    // possible Convoy (through the Ionian Sea), so the Order is not made a Hold.
+    const r = play('austria: F ion, A ser, A alb; turkey: A gre, A bul', [
+      'F ion H',
+      'A ser S A alb - gre',
+      'A alb - gre',
+      'A gre - nap',
+      'A bul S A gre',
+    ]);
+    expect(r.outcome('A bul S A gre')).toBe('failed');
+    expect(r.dislodged()).toEqual(['gre']);
+    expect([r.at('ion'), r.at('ser'), r.at('bul')]).toEqual(['F ion', 'A ser', 'A bul']);
+    expect(r.nationAt('gre')).toBe('austria');
+  });
+
+  it('6.D.9 Support to a Move cannot be given to a Unit that holds', () => {
+    const r = play('italy: A ven, A tyl; austria: A alb, A tri', [
+      'A ven - tri',
+      'A tyl S A ven - tri',
+      'A alb S A tri - ser',
+      'A tri H',
+    ]);
+    expect(r.outcome('A alb S A tri - ser')).toBe('failed');
+    expect(r.dislodged()).toEqual(['tri']);
+    expect([r.nationAt('tri'), r.at('tyl'), r.nationAt('alb')]).toEqual([
+      'italy',
+      'A tyl',
+      'austria',
+    ]);
+  });
+
+  it('6.D.14 supporting a foreign Unit is not enough to prevent dislodgement', () => {
+    // The attack on Trieste is strong enough by itself; Austria's own Support does not help it.
+    const r = play('austria: F tri, A vie; italy: A ven, A tyl, F adr', [
+      'F tri H',
+      'A vie S A ven - tri',
+      'A ven - tri',
+      'A tyl S A ven - tri',
+      'F adr S A ven - tri',
+    ]);
+    expect(r.dislodged()).toEqual(['tri']);
+    expect(r.nationAt('tri')).toBe('italy');
+    expect([r.at('vie'), r.at('tyl'), r.at('adr')]).toEqual(['A vie', 'A tyl', 'F adr']);
+  });
+
+  it('6.D.15 the defender cannot cut Support for an attack on itself', () => {
+    const r = play('russia: F con, F bla; turkey: F ank', [
+      'F con S F bla - ank',
+      'F bla - ank',
+      'F ank - con',
+    ]);
+    expect(r.outcome('F con S F bla - ank')).toBe('succeeded');
+    expect(r.outcome('F bla - ank')).toBe('succeeded');
+    expect(r.dislodged()).toEqual(['ank']);
+    expect([r.nationAt('con'), r.nationAt('ank'), r.at('bla')]).toEqual([
+      'russia',
+      'russia',
+      undefined,
+    ]);
+  });
+
+  it('6.D.16 convoying a Unit that dislodges a Unit of the same Nation is allowed', () => {
+    const r = play('england: A lon, F nth; france: F eng, A bel', [
+      'A lon H',
+      'F nth C A bel - lon',
+      'F eng S A bel - lon',
+      'A bel - lon',
+    ]);
+    expect(r.dislodged()).toEqual(['lon']);
+    expect(r.outcome('A bel - lon')).toBe('succeeded');
+    expect([r.nationAt('lon'), r.at('nth'), r.at('eng')]).toEqual(['france', 'F nth', 'F eng']);
+  });
+
+  it('6.D.18 a surviving Unit will sustain Support', () => {
+    const r = play('russia: F con, F bla, A bul; turkey: F ank, A smy, A arm', [
+      'F con S F bla - ank',
+      'F bla - ank',
+      'A bul S F con',
+      'F ank - con',
+      'A smy S F ank - con',
+      'A arm - ank',
+    ]);
+    expect(r.dislodged()).toEqual(['ank']);
+    expect(r.outcome('F ank - con')).toBe('dislodged');
+    expect(r.outcome('A arm - ank')).toBe('bounced');
+    expect(r.nationAt('ank')).toBe('russia');
+    expect([r.nationAt('con'), r.at('bul'), r.at('smy'), r.at('arm')]).toEqual([
+      'russia',
+      'A bul',
+      'A smy',
+      'A arm',
+    ]);
+  });
+
+  it('6.D.19 a Unit that survives in an alternative way still sustains Support', () => {
+    // Constantinople would be dislodged only with help from a Russian Army, which does not count.
+    const r = play('russia: F con, F bla, A smy; turkey: F ank', [
+      'F con S F bla - ank',
+      'F bla - ank',
+      'A smy S F ank - con',
+      'F ank - con',
+    ]);
+    expect(r.dislodged()).toEqual(['ank']);
+    expect(r.outcome('F ank - con')).toBe('dislodged');
+    expect([r.nationAt('con'), r.nationAt('ank'), r.at('smy')]).toEqual([
+      'russia',
+      'russia',
+      'A smy',
+    ]);
+  });
+
+  it('6.D.20 a Unit cannot cut the Support of its own Nation', () => {
+    const r = play('england: F lon, F nth, A yor; france: F eng', [
+      'F lon S F nth - eng',
+      'F nth - eng',
+      'A yor - lon',
+      'F eng H',
+    ]);
+    expect(r.outcome('F lon S F nth - eng')).toBe('succeeded');
+    expect(r.outcome('A yor - lon')).toBe('bounced');
+    expect(r.dislodged()).toEqual(['eng']);
+    expect([r.nationAt('eng'), r.at('lon'), r.at('yor')]).toEqual(['england', 'F lon', 'A yor']);
+  });
+
+  it('6.D.23 an impossible coast Move cannot be supported', () => {
+    // Spain's north coast has no sea link to the Gulf of Lyon, so Marseilles' Support fails.
+    const r = play('italy: F gol, F wes; france: F spa/nc, F mar', [
+      'F gol - spa/sc',
+      'F wes S F gol - spa/sc',
+      'F spa/nc - gol',
+      'F mar S F spa/nc - gol',
+    ]);
+    expect(r.outcome('F spa/nc - gol')).toBe('invalid');
+    expect(r.outcome('F mar S F spa/nc - gol')).toBe('failed');
+    expect(r.dislodged()).toEqual(['spa']);
+    expect([r.at('spa/sc'), r.nationAt('spa'), r.at('wes'), r.at('mar')]).toEqual([
+      'F spa/sc',
+      'italy',
+      'F wes',
+      'F mar',
+    ]);
+  });
+
+  it('6.D.24 an impossible Army move cannot be supported', () => {
+    const r = play('france: A mar, F spa/sc; italy: F gol; turkey: F tys, F wes', [
+      'A mar - gol',
+      'F spa/sc S A mar - gol',
+      'F gol H',
+      'F tys S F wes - gol',
+      'F wes - gol',
+    ]);
+    expect(r.outcome('A mar - gol')).toBe('invalid');
+    expect(r.outcome('F spa/sc S A mar - gol')).toBe('failed');
+    expect(r.dislodged()).toEqual(['gol']);
+    expect([r.nationAt('gol'), r.at('mar'), r.at('spa/sc'), r.at('tys')]).toEqual([
+      'turkey',
+      'A mar',
+      'F spa/sc',
+      'F tys',
+    ]);
+  });
+
+  it('6.D.25 a failing Support to hold can be supported', () => {
+    const r = play('germany: A ber, F kie; russia: F bal, A pru', [
+      'A ber S A pru',
+      'F kie S A ber',
+      'F bal S A pru - ber',
+      'A pru - ber',
+    ]);
+    expect(r.outcome('A ber S A pru')).toBe('failed');
+    expect(r.outcome('A pru - ber')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('ber'), r.at('kie'), r.at('bal'), r.at('pru')]).toEqual([
+      'A ber',
+      'F kie',
+      'F bal',
+      'A pru',
+    ]);
+  });
+
+  it('6.D.26 a failing Support to move can be supported', () => {
+    const r = play('germany: A ber, F kie; russia: F bal, A pru', [
+      'A ber S A pru - sil',
+      'F kie S A ber',
+      'F bal S A pru - ber',
+      'A pru - ber',
+    ]);
+    expect(r.outcome('A ber S A pru - sil')).toBe('failed');
+    expect(r.outcome('A pru - ber')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('ber'), r.at('kie'), r.at('bal'), r.at('pru')]).toEqual([
+      'A ber',
+      'F kie',
+      'F bal',
+      'A pru',
+    ]);
+  });
+
+  it('6.D.27 a failing Convoy can be supported', () => {
+    const r = play('england: F swe, F den; germany: A ber; russia: F bal, F pru', [
+      'F swe - bal',
+      'F den S F swe - bal',
+      'A ber H',
+      'F bal C A ber - lvn',
+      'F pru S F bal',
+    ]);
+    expect(r.outcome('F pru S F bal')).toBe('succeeded');
+    expect(r.outcome('F swe - bal')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('swe'), r.at('den'), r.at('ber'), r.at('bal'), r.at('pru')]).toEqual([
+      'F swe',
+      'F den',
+      'A ber',
+      'F bal',
+      'F pru',
+    ]);
+    expect(r.nationAt('bal')).toBe('russia');
+  });
+
+  it('6.D.28 an impossible Move and a Support to hold', () => {
+    // ADR 0005: an impossible Order holds, so the Support to hold counts.
+    const r = play('austria: A bud; russia: F rum; turkey: F bla, A bul', [
+      'A bud S F rum',
+      'F rum - hol',
+      'F bla - rum',
+      'A bul S F bla - rum',
+    ]);
+    expect(r.outcome('F rum - hol')).toBe('invalid');
+    expect(r.outcome('F bla - rum')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('bud'), r.at('rum'), r.at('bla'), r.at('bul')]).toEqual([
+      'A bud',
+      'F rum',
+      'F bla',
+      'A bul',
+    ]);
+    expect(r.nationAt('rum')).toBe('russia');
+  });
+
+  it('6.D.29 a Move to an impossible coast and a Support to hold', () => {
+    // ADR 0005: a named coast the Fleet cannot reach makes the Order invalid, so it holds.
+    const r = play('austria: A bud; russia: F rum; turkey: F bla, A bul', [
+      'A bud S F rum',
+      'F rum - bul/sc',
+      'F bla - rum',
+      'A bul S F bla - rum',
+    ]);
+    expect(r.outcome('F rum - bul/sc')).toBe('invalid');
+    expect(r.outcome('F bla - rum')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('bud'), r.at('rum'), r.at('bla'), r.at('bul')]).toEqual([
+      'A bud',
+      'F rum',
+      'F bla',
+      'A bul',
+    ]);
+    expect(r.nationAt('rum')).toBe('russia');
+  });
+
+  it('6.D.30 a Move without a coast and a Support to hold', () => {
+    // ADR 0005: Constantinople can reach both coasts of Bulgaria, so a Move that names no
+    // coast is invalid and the Fleet holds.
+    const r = play('italy: F aeg; russia: F con; turkey: F bla, A bul', [
+      'F aeg S F con',
+      'F con - bul',
+      'F bla - con',
+      'A bul S F bla - con',
+    ]);
+    expect(r.outcome('F con - bul')).toBe('invalid');
+    expect(r.outcome('F bla - con')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('aeg'), r.at('con'), r.at('bla'), r.at('bul')]).toEqual([
+      'F aeg',
+      'F con',
+      'F bla',
+      'A bul',
+    ]);
+    expect(r.nationAt('con')).toBe('russia');
+  });
+
+  it('6.D.31 a tricky impossible Support: the Army has no Convoy and stays', () => {
+    // The only Convoy route for Rumania to Armenia is through the Black Sea, and a Fleet that
+    // supports cannot also convoy. The Army gets no Convoy and nothing moves.
+    const r = play('austria: A rum; turkey: F bla', ['A rum - arm', 'F bla S A rum - arm']);
+    expect(r.outcome('A rum - arm')).toBe('failed');
+    expect([r.at('rum'), r.at('bla'), r.at('arm')]).toEqual(['A rum', 'F bla', undefined]);
+  });
+
+  // The DATC also wants the Support itself ruled impossible (and left out of the legal Orders).
+  // The engine adjudicates the position correctly but reports the Support as given, because it
+  // checks a Support without looking at the Convoy route of the supported Move.
+  it.todo('6.D.31 the Support in the tricky case is invalid and not listed as a legal Order');
+
+  it('6.D.32 a missing Fleet', () => {
+    // The Army's Order to Yorkshire is impossible here (no Fleet in the North Sea), so it is
+    // treated as a Hold and the French Support to hold in London succeeds.
+    const r = play('england: F edi, A lvp; france: F lon; germany: A yor', [
+      'F edi S A lvp - yor',
+      'A lvp - yor',
+      'F lon S A yor',
+      'A yor - hol',
+    ]);
+    expect(r.outcome('A yor - hol')).toBe('invalid');
+    expect(r.outcome('A lvp - yor')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect([r.at('edi'), r.at('lvp'), r.at('lon'), r.at('yor')]).toEqual([
+      'F edi',
+      'A lvp',
+      'F lon',
+      'A yor',
+    ]);
+    expect(r.nationAt('yor')).toBe('germany');
+  });
+
+  it('6.D.34 Support targeting its own Province is not allowed', () => {
+    const r = play('germany: A ber, A sil, F bal; italy: A pru; russia: A war, A lvn', [
+      'A ber - pru',
+      'A sil S A ber - pru',
+      'F bal S A ber - pru',
+      'A pru S A lvn - pru',
+      'A war S A lvn - pru',
+      'A lvn - pru',
+    ]);
+    expect(r.outcome('A pru S A lvn - pru')).toBe('invalid');
+    expect(r.outcome('A lvn - pru')).toBe('bounced');
+    expect(r.dislodged()).toEqual(['pru']);
+    expect([r.nationAt('pru'), r.at('sil'), r.at('bal'), r.at('war'), r.at('lvn')]).toEqual([
+      'germany',
+      'A sil',
+      'F bal',
+      'A war',
+      'A lvn',
+    ]);
+  });
 });
