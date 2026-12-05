@@ -3,6 +3,7 @@ import { europe } from '@accords/maps';
 import { formatOrder } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
 import type {
+  DrawVote,
   GameRow,
   MemberRow,
   OrdersRow,
@@ -27,6 +28,7 @@ type Loaded = {
   phases: PhaseRow[];
   mine: OrdersRow | null;
   submissions: Submission[];
+  drawVotes: DrawVote[];
   invites: SeatInvite[];
 };
 
@@ -58,8 +60,19 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       game.status === 'active' && current
         ? await Promise.all([games.listOrders(current.id), games.phaseSubmissions(current.id)])
         : [[], []];
+    const drawVotes =
+      game.status === 'active' && current ? await games.listDrawVotes(current.id) : [];
     // Row-level security returns only my own Orders while the Phase is open.
-    setData({ game, seats, members, phases, mine: myOrders[0] ?? null, submissions, invites });
+    setData({
+      game,
+      seats,
+      members,
+      phases,
+      mine: myOrders[0] ?? null,
+      submissions,
+      drawVotes,
+      invites,
+    });
   }, [id, userId]);
 
   useEffect(() => {
@@ -152,7 +165,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     );
   }
 
-  const { game, seats, members, phases, submissions, invites } = data;
+  const { game, seats, members, phases, submissions, drawVotes, invites } = data;
   const submitted = new Map(submissions.map((x) => [x.seat_id, x.submitted]));
   const iSubmitted = mySeatNow ? submitted.get(mySeatNow.id) === true : false;
   const isHost = game.host_id === userId;
@@ -172,6 +185,20 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const prompts = seatsToPrompt(game, seats, userId);
   const nationLabel = (nation: string) => nationName(europe.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
+  // The end of the Game: the engine's winner, or a Draw shared by the Nations still in it.
+  const endState = game.status === 'finished' ? stateNow : undefined;
+  const drawShared =
+    endState && !endState.winner
+      ? europe.nations.filter((n) => !endState.eliminated.includes(n.id)).map((n) => n.name)
+      : [];
+  const votes = new Map(drawVotes.map((v) => [v.seat_id, v.agree]));
+  const canVote =
+    game.status === 'active' &&
+    !game.paused &&
+    !past &&
+    mySeat !== undefined &&
+    !stateNow?.eliminated.includes(mySeat.nation);
+  const myVote = mySeat ? votes.get(mySeat.id) : undefined;
 
   return (
     <>
@@ -180,9 +207,31 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       </p>
       <h1>{game.name}</h1>
       <p>
-        {europe.name} · {game.status === 'lobby' ? 'Waiting for Players' : 'In play'} ·{' '}
-        {game.nation_assignment === 'random' ? 'Nations dealt at random' : 'Players pick Nations'}
+        {europe.name} ·{' '}
+        {game.status === 'lobby'
+          ? 'Waiting for Players'
+          : game.status === 'finished'
+            ? 'Finished'
+            : 'In play'}{' '}
+        · {game.nation_assignment === 'random' ? 'Nations dealt at random' : 'Players pick Nations'}
       </p>
+
+      {endState && (
+        <section aria-label="Game over" className="game-over">
+          <h2>Game over</h2>
+          {endState.winner ? (
+            <p>
+              Solo Victory: {nationName(europe.nations, endState.winner)} wins with more than half
+              of the Supply Centers.
+            </p>
+          ) : (
+            <p>The Game ended in a Draw, shared by {drawShared.join(', ')}.</p>
+          )}
+          <p>
+            <small>The final Map is below. Step back through the Game with History.</small>
+          </p>
+        </section>
+      )}
 
       {game.status === 'lobby' && (
         <>
@@ -309,7 +358,6 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   <Countdown deadline={phase.deadline} />
                 )}
                 {game.paused && <p>The Game is paused.</p>}
-                {game.status === 'finished' && <p>The Game is over.</p>}
               </>
             )}
 
@@ -368,6 +416,47 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 );
               })}
             </ul>
+            {game.status === 'active' && mySeat && (
+              <section aria-label="Draw">
+                <h2>Draw</h2>
+                <p>
+                  A Draw ends the Game when every Nation still in it votes yes. Votes start again
+                  with each new Phase.
+                </p>
+                <ul aria-label="Draw votes">
+                  {seats
+                    .filter((s) => s.user_id && !stateNow?.eliminated.includes(s.nation))
+                    .map((s) => (
+                      <li key={s.id}>
+                        {nationLabel(s.nation)}:{' '}
+                        {votes.get(s.id) === undefined
+                          ? 'not voted'
+                          : votes.get(s.id)
+                            ? 'yes'
+                            : 'no'}
+                      </li>
+                    ))}
+                </ul>
+                {canVote && (
+                  <p>
+                    <button
+                      type="button"
+                      disabled={myVote === true}
+                      onClick={() => act(() => games.voteDraw(id, true))}
+                    >
+                      {drawVotes.length === 0 ? 'Propose a Draw' : 'Vote yes to a Draw'}
+                    </button>{' '}
+                    <button
+                      type="button"
+                      disabled={myVote === false}
+                      onClick={() => act(() => games.voteDraw(id, false))}
+                    >
+                      Vote no to a Draw
+                    </button>
+                  </p>
+                )}
+              </section>
+            )}
             {game.status === 'active' && isHost && (
               <section aria-label="Host tools">
                 <h2>Host tools</h2>

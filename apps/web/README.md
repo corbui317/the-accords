@@ -124,3 +124,9 @@ Tests: `test/retreats-adjustments.test.ts` crafts a position by rewriting the cu
 ### Results and history
 
 The Game screen can show any past Phase: "Earlier" / "Later" buttons (a nav labelled History) step through `sortPhases(phases)` (play order: year, season, kind; never sort by Deadline). A past Phase draws its `state_before` with arrows from `results` (`resultMarks`, `resultHighlights` in `src/history.ts`): moves have arrowheads, support and convoy are dashed, failed Orders are red (`data-failed="true"`), dislodged Units and standoffs are outlined. The Game tab lists each Order with its outcome. Every member can read a resolved Phase's Orders (RLS), tested in `test/history.test.ts`.
+
+### Draws and the end of a Game
+
+`vote_draw(game, agree)` (`gameService.voteDraw`) records a Nation's vote for the open Phase in `draw_votes` (members read them; nobody writes them directly). Any Nation still in the Game (not in `state_before.eliminated`) with a Player can vote; the first yes is the proposal. When every such Seat has voted yes, the Game becomes `finished` and the open Phase gets `resolved_at` (no results), which stops the resolver and every Deadline. Civil Disorder and Computer Seats cannot vote, so they do not block a Draw. Votes are per Phase: a new Phase starts with none. Voting is refused while paused.
+
+The Game screen shows a "Game over" region (Solo Victory from `state.winner`; otherwise a Draw shared by the Nations not eliminated) above the final Map, and a "Draw" section with votes and buttons. Tests: `test/draw.test.ts`, `e2e/game-end.spec.ts`.

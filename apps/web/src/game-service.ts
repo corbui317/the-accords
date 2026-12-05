@@ -82,6 +82,8 @@ export type OrdersRow = {
 
 export type SeatInvite = { nation: string; code: string };
 
+export type DrawVote = { phase_id: string; seat_id: string; game_id: string; agree: boolean };
+
 export type Submission = { seat_id: string; submitted: boolean };
 
 async function rpc<T>(client: SupabaseClient, name: string, args: object): Promise<T> {
@@ -135,6 +137,9 @@ export function gameService(client: SupabaseClient) {
       rpc<string>(client, 'reassign_nation', { p_game: gameId, p_nation: nation }),
     leaveInCivilDisorder: (gameId: string, nation: string) =>
       rpc<null>(client, 'leave_in_civil_disorder', { p_game: gameId, p_nation: nation }),
+    // Votes for a Draw in the open Phase. Returns true when this vote ended the Game.
+    voteDraw: (gameId: string, agree: boolean) =>
+      rpc<boolean>(client, 'vote_draw', { p_game: gameId, p_agree: agree }),
     // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.
     seatInvites: (gameId: string) => rpc<SeatInvite[]>(client, 'seat_invites', { p_game: gameId }),
 
@@ -152,6 +157,8 @@ export function gameService(client: SupabaseClient) {
     // Your own Orders for an unresolved Phase; everyone's once the Phase is resolved.
     listOrders: (phaseId: string) =>
       rows<OrdersRow>(client.from('orders').select('*').eq('phase_id', phaseId)),
+    listDrawVotes: (phaseId: string) =>
+      rows<DrawVote>(client.from('draw_votes').select('*').eq('phase_id', phaseId)),
     listPhases: (gameId: string) =>
       rows<PhaseRow>(
         client
