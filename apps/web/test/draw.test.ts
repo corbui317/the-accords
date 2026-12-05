@@ -123,3 +123,35 @@ describe('voting for a Draw', () => {
     expect(error).not.toBeNull();
   });
 });
+
+describe('Draw votes and Seat changes (review)', () => {
+  let t: T;
+  beforeEach(async () => {
+    t = await startedGame();
+  });
+
+  it('does not hand a Player who takes over a Nation the old Player’s vote', async () => {
+    const dee = await newPlayer('Dee');
+    await t.bo.service.voteDraw(t.gameId, true);
+    await t.ada.service.voteDraw(t.gameId, true);
+
+    const code = await t.ada.service.reassignNation(t.gameId, 'france');
+    expect(await t.ada.service.listDrawVotes(t.phaseId)).toHaveLength(1);
+    await dee.service.joinGame(code);
+    const votes = await t.ada.service.listDrawVotes(t.phaseId);
+    const seats = await t.ada.service.listSeats(t.gameId);
+    const france = seats.find((s) => s.nation === 'france')!;
+    expect(votes.find((v) => v.seat_id === france.id)).toBeUndefined();
+
+    // Cy's yes is not enough: the new France has not voted.
+    expect(await t.cy.service.voteDraw(t.gameId, true)).toBe(false);
+    expect(await statusOf(t)).toBe('active');
+    expect(await dee.service.voteDraw(t.gameId, true)).toBe(true);
+  });
+
+  it('drops the vote of a Nation left in Civil Disorder', async () => {
+    await t.bo.service.voteDraw(t.gameId, true);
+    await t.ada.service.leaveInCivilDisorder(t.gameId, 'france');
+    expect(await t.ada.service.listDrawVotes(t.phaseId)).toEqual([]);
+  });
+});
