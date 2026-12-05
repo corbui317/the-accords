@@ -64,8 +64,11 @@ test('the Game screen draws the starting position with Nation colours from the M
     );
   }
 
+  // Labels are masked: font rendering differs between machines (it made CI fail), and the
+  // assertions above already check what the labels say.
   await expect(page.locator('.board')).toHaveScreenshot('starting-position.png', {
     maxDiffPixelRatio: 0.03,
+    mask: [page.locator('.board svg text')],
   });
 });
 
