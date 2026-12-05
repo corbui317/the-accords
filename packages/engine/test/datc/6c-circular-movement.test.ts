@@ -37,3 +37,19 @@ describe('DATC 6.C circular movement', () => {
     '6.C.4 a circular movement with an attacked convoy (needs Convoys: see 6.C in the convoy tests)',
   );
 });
+
+describe('Long cycles', () => {
+  it('settles a circle of 46 Armies around the whole Map quickly', () => {
+    // Every Move asks about the next one twice (attack and hold strength), so working out an
+    // Order again each time it is asked during a guess would take exponential time.
+    const circle = (
+      'vie boh gal bud ser gre alb tri ven apu nap rom tus pie mar bur gas par bre pic bel ruh ' +
+      'hol kie den swe fin nwy stp lvn mos sev arm syr smy ank con bul rum ukr war sil pru ber mun tyl'
+    ).split(' ');
+    const moves = circle.map((p, i) => `A ${p} - ${circle[(i + 1) % circle.length]}`);
+    const start = performance.now();
+    const r = play(`russia: ${circle.map((p) => `A ${p}`).join(', ')}`, moves);
+    expect(performance.now() - start).toBeLessThan(100);
+    for (const move of moves) expect(r.outcome(move), move).toBe('succeeded');
+  });
+});

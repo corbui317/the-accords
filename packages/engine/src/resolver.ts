@@ -82,9 +82,10 @@ export class Resolver {
       return first;
     }
     if (this.depList[old] !== entry) {
-      // Depends on somebody else's guess: settle it again once that is known.
+      // Depends on somebody else's guess: keep this result as a guess of its own, so that it
+      // is settled together with that guess and not worked out again each time it is asked.
+      this.depList.push(entry);
       entry.resolution = first;
-      entry.state = UNRESOLVED;
       return first;
     }
 
