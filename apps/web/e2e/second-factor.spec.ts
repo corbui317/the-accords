@@ -3,6 +3,13 @@ import type { Page } from '@playwright/test';
 import { emailedLink, freshInbox, testSignIn, uniqueEmail } from './support/sign-in';
 import { freshTotpCode } from './support/totp';
 
+// Root cause of the old timeouts: the server refuses a code it has already accepted, so a test that
+// enrols with a code and then signs in again with the same secret must wait for the next 30 s
+// TOTP step (freshTotpCode). That wait is up to 30 s by itself, on top of the page work, so the
+// 30 s default could not hold whenever the step boundary fell badly, and it fails together for
+// tests that start at the same moment. Allow two steps of waiting plus the work.
+test.setTimeout(90_000);
+
 async function signInByEmail(page: Page, email: string) {
   await freshInbox(email);
   await page.goto('/');
