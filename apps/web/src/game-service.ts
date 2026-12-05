@@ -64,7 +64,7 @@ export type PhaseRow = {
   id: string;
   game_id: string;
   year: number;
-  season: 'spring' | 'autumn';
+  season: 'spring' | 'autumn' | 'winter';
   kind: 'orders' | 'retreats' | 'adjustments';
   deadline: string;
   state_before: unknown;
