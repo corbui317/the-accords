@@ -57,11 +57,7 @@ _Avoid_: Piece, troop
 ## Play
 
 **Order**:
-A **Seat**'s secret instruction for one **Unit** in a **Missed Orders**:
-A **Seat** that submits no **Orders** by a **Deadline**: its **Units** hold. After two **Phases** of **Missed Orders** in a row, the **Host** is prompted to hand the **Nation** to a **Computer** or a new **Player**.
-_Avoid_: NMR, timeout
-
-**Phase**: Hold, Move, Support or Convoy (or a retreat or build in those **Phases**).
+A **Seat**'s secret instruction for one **Unit** in a **Phase**: Hold, Move, Support or Convoy (or a retreat or build in those **Phases**).
 _Avoid_: Command, move
 
 **Missed Orders**:
