@@ -221,6 +221,20 @@ describe('Retreat orders', () => {
     expect(playFrom(state, ['F mao R spa/nc']).at('spa/nc')).toBe('F spa/nc');
   });
 
+  it('ignores a coast named for an Army retreat, as a Move does', () => {
+    const state = retreatPhase('france: A mun', 'germany: A ruh from mun');
+    const r = playFrom(state, ['A ruh R bur/nc']);
+    expect(r.outcome('A ruh R bur/nc')).toBe('succeeded');
+    expect(r.at('bur')).toBe('A bur');
+  });
+
+  it('ignores a coast named for a Fleet retreat to a Province without coasts', () => {
+    const state = retreatPhase('france: F mao', 'england: F eng from mao');
+    const r = playFrom(state, ['F eng R lon/nc']);
+    expect(r.outcome('F eng R lon/nc')).toBe('succeeded');
+    expect(r.at('lon')).toBe('F lon');
+  });
+
   it('rejects a retreat Order from another Nation', () => {
     const state = retreatPhase('italy: A ven', 'austria: A tri from ven');
     const r = playFrom(state, ['italy: A tri R ser']);

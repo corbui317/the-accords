@@ -103,8 +103,11 @@ export function adjudicateRetreats(
       continue;
     }
     if (order.kind !== 'retreat') continue; // narrows the type: only retreats and disbands reach here
+    // As for Moves (ADR 0005), a coast only counts for a Fleet entering a two-coast Province.
+    const toCoast =
+      record.unit.type === 'fleet' && ix.coasts(order.to).length > 0 ? order.toCoast : undefined;
     const matches = choices.filter(
-      (o) => o.province === order.to && (order.toCoast === undefined || o.coast === order.toCoast),
+      (o) => o.province === order.to && (toCoast === undefined || o.coast === toCoast),
     );
     const [only, ...rest] = matches;
     if (only === undefined) {
