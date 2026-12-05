@@ -1,5 +1,6 @@
 import { indexOf, type MapIndex } from './map-index.js';
 import { canReach, checkOrder, seaRouteExists } from './order-check.js';
+import { balances, legalBuildOrders } from './adjustments.js';
 import { retreatOptions } from './retreats.js';
 import type { GameState, MapData, Order, ProvinceId, Unit, UnitRef } from './types.js';
 
@@ -122,5 +123,20 @@ export function legalOrders(map: MapData, state: GameState, unit: Unit): Order[]
   const ix = indexOf(map);
   if (state.phase === 'orders') return ordersPhase(ix, state, unit);
   if (state.phase === 'retreats') return retreatsPhase(ix, state, unit);
-  return [];
+  return adjustmentsPhase(ix, state, unit);
+}
+
+function adjustmentsPhase(ix: MapIndex, state: GameState, unit: Unit): Order[] {
+  const balance = balances(ix, state).find((b) => b.nation === unit.nation);
+  const owned = state.units.some(
+    (u) => u.nation === unit.nation && u.province === unit.province && u.type === unit.type,
+  );
+  if (!balance || !owned || balance.delta >= 0 || state.civilDisorder.includes(unit.nation))
+    return [];
+  return [{ kind: 'disband', nation: unit.nation, unit: refOf(unit) }];
+}
+
+/** Every build a Nation could make in the current Winter adjustment Phase. */
+export function legalBuilds(map: MapData, state: GameState, nation: string): Order[] {
+  return state.phase === 'adjustments' ? legalBuildOrders(indexOf(map), state, nation) : [];
 }

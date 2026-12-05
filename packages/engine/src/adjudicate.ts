@@ -1,3 +1,4 @@
+import { adjudicateAdjustments } from './adjustments.js';
 import { advance, afterOrders } from './calendar.js';
 import { indexOf } from './map-index.js';
 import { adjudicateMovement } from './movement.js';
@@ -10,14 +11,19 @@ import type { Adjudication, GameState, MapData, Order } from './types.js';
  */
 export function adjudicate(map: MapData, state: GameState, orders: Order[]): Adjudication {
   if (state.finished) throw new Error('The Game is finished: there is nothing to adjudicate');
+  const ix = indexOf(map);
   if (state.phase === 'retreats') {
-    const outcome = adjudicateRetreats(indexOf(map), state, orders);
-    const nextState = advance({ ...state, units: outcome.units, dislodged: [], standoffs: [] });
+    const outcome = adjudicateRetreats(ix, state, orders);
+    const nextState = advance(ix, { ...state, units: outcome.units, dislodged: [], standoffs: [] });
     return { results: { orders: outcome.results, dislodged: [], standoffs: [] }, nextState };
   }
-  if (state.phase !== 'orders') throw new Error(`The ${state.phase} Phase is not supported yet`);
+  if (state.phase === 'adjustments') {
+    const outcome = adjudicateAdjustments(ix, state, orders);
+    const nextState = advance(ix, { ...state, units: outcome.units });
+    return { results: { orders: outcome.results, dislodged: [], standoffs: [] }, nextState };
+  }
   const outcome = adjudicateMovement(map, state, orders);
-  const nextState = afterOrders({
+  const nextState = afterOrders(ix, {
     ...state,
     units: outcome.units,
     dislodged: outcome.dislodged,
