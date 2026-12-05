@@ -245,6 +245,12 @@ describe('DATC 6.J civil disorder and disbands', () => {
     expect(r.outcome('A par D')).toBe('invalid');
     expect(provinces(r)).toEqual(['A mar', 'A par', 'F bre']);
   });
+  it('counts a Fleet on one coast as far as the paths from that coast, not the other', () => {
+    // From the north coast of Spain, Marseilles is not one move away: both Units are two
+    // moves from a home Supply Center, so the Fleet goes first.
+    const r = adjust('france: F spa/nc, A bel', 'france: bre', [], ['france']);
+    expect(provinces(r)).toEqual(['A bel']);
+  });
 });
 
 describe('legalOrders in Winter', () => {

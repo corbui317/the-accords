@@ -1,6 +1,15 @@
 import type { MapIndex } from './map-index.js';
 import { name } from './order-check.js';
-import type { Coast, GameState, NationId, Order, OrderResult, ProvinceId, Unit } from './types.js';
+import type {
+  Coast,
+  Destination,
+  GameState,
+  NationId,
+  Order,
+  OrderResult,
+  ProvinceId,
+  Unit,
+} from './types.js';
 import { disbandFor } from './unit-ref.js';
 
 export function countSupplyCenters(state: GameState, nation: NationId): number {
@@ -48,22 +57,31 @@ export function nationsNeedingAdjustment(ix: MapIndex, state: GameState): Nation
     .map((b) => b.nation);
 }
 
-/** Moves from the nearest home Supply Center, by the paths this kind of Unit can take. */
+/**
+ * Moves from the nearest home Supply Center, by the paths this kind of Unit can take. A Fleet
+ * is followed coast by coast, so it never hops between the coasts of a two-coast Province.
+ */
 function distanceFromHome(ix: MapIndex, unit: Unit): number {
   const homes = new Set(ix.homeSupplyCenters(unit.nation));
-  const seen = new Set<ProvinceId>([unit.province]);
-  let frontier: ProvinceId[] = [unit.province];
+  const key = (p: Destination): string =>
+    p.coast === undefined ? p.province : `${p.province}/${p.coast}`;
+  const start: Destination =
+    unit.type === 'fleet' && unit.coast !== undefined
+      ? { province: unit.province, coast: unit.coast }
+      : { province: unit.province };
+  const seen = new Set<string>([key(start)]);
+  let frontier: Destination[] = [start];
   for (let distance = 0; frontier.length > 0; distance++) {
-    if (frontier.some((id) => homes.has(id))) return distance;
-    const next: ProvinceId[] = [];
-    for (const id of frontier) {
-      const around =
+    if (frontier.some((p) => homes.has(p.province))) return distance;
+    const next: Destination[] = [];
+    for (const place of frontier) {
+      const around: Destination[] =
         unit.type === 'army'
-          ? ix.armyDestinations(id)
-          : ix.fleetDestinations(id).map((d) => d.province);
+          ? ix.armyDestinations(place.province).map((province) => ({ province }))
+          : ix.fleetDestinations(place.province, place.coast);
       for (const other of around) {
-        if (!seen.has(other)) {
-          seen.add(other);
+        if (!seen.has(key(other))) {
+          seen.add(key(other));
           next.push(other);
         }
       }
