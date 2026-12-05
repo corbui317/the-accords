@@ -466,6 +466,7 @@
   "functions": {
     "save-orders": { "verify_jwt": false },
     "resolve-phases": { "verify_jwt": false },
+    "send-notifications": { "verify_jwt": false },
   },
 
   "edge_runtime": {

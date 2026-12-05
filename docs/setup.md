@@ -74,3 +74,14 @@ on conflict (key) do update set value = excluded.value;
 ```
 
 Until this is done Phases only resolve when something calls the function directly. Deploy the function with `supabase functions deploy resolve-phases --no-verify-jwt`.
+
+## Notifications (production)
+
+Web Push needs the VAPID secrets on Supabase and the public key in the Vercel build:
+
+```
+supabase secrets set VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:you@example.com --project-ref <ref>
+supabase functions deploy send-notifications --no-verify-jwt
+```
+
+`VITE_VAPID_PUBLIC_KEY` goes in the Vercel project (Production and Preview) and must be the public half of the same key pair (`npx web-push generate-vapid-keys` makes both). The scheduled job and the "new Phase" trigger reach `send-notifications` through the same `resolver_url` / `resolver_key` rows as Phase resolution, so nothing more is needed once those are set. Do not add a `push_sender` row to `service_config` in production: it exists only in the local seed and turns real sending off.

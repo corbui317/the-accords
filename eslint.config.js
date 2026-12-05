@@ -18,6 +18,12 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/web/public/sw.js'],
+    languageOptions: {
+      globals: { self: 'readonly', URL: 'readonly' },
+    },
+  },
+  {
     files: ['packages/**/*.ts'],
     plugins: { accords },
     rules: { 'accords/glossary-words': 'error' },

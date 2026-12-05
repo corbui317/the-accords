@@ -120,3 +120,59 @@ export async function emailLinkClient(email: string): Promise<SupabaseClient> {
   if (verified.error) throw verified.error;
   return client;
 }
+
+// Asks the notification sender to send what is due, the way the scheduled job does.
+export async function notifyNow() {
+  const { url, serviceRoleKey } = localSupabase();
+  const res = await fetch(`${url}/functions/v1/send-notifications`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  expect(res.status).toBe(200);
+}
+
+export type Delivery = {
+  kind: string;
+  endpoint: string;
+  status: string;
+  payload: { title: string; body: string; url: string };
+};
+
+// Everything the (fake) push sender has been asked to send to a Player so far.
+export async function deliveriesTo(userId: string): Promise<Delivery[]> {
+  const { data, error } = await admin()
+    .from('push_deliveries')
+    .select('kind, endpoint, status, payload')
+    .eq('user_id', userId)
+    .order('created_at');
+  if (error) throw error;
+  return data as Delivery[];
+}
+
+let pushCounter = 0;
+// Turns notifications on for a Player's "device" with a made-up subscription.
+export async function subscribe(player: TestPlayer) {
+  const sub = {
+    endpoint: `https://push.example.test/send/${player.id}-${Date.now()}-${pushCounter++}`,
+    p256dh:
+      'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+  };
+  await player.service.savePushSubscription(sub);
+  return sub;
+}
+
+export async function waitFor<T>(
+  what: string,
+  check: () => Promise<T | false>,
+  ms = 15_000,
+): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}

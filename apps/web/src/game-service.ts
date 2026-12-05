@@ -84,6 +84,9 @@ export type SeatInvite = { nation: string; code: string };
 
 export type DrawVote = { phase_id: string; seat_id: string; game_id: string; agree: boolean };
 
+// A browser's Web Push subscription (what PushSubscription.toJSON() holds).
+export type PushSub = { endpoint: string; p256dh: string; auth: string };
+
 export type Submission = { seat_id: string; submitted: boolean };
 
 async function rpc<T>(client: SupabaseClient, name: string, args: object): Promise<T> {
@@ -140,6 +143,15 @@ export function gameService(client: SupabaseClient) {
     // Votes for a Draw in the open Phase. Returns true when this vote ended the Game.
     voteDraw: (gameId: string, agree: boolean) =>
       rpc<boolean>(client, 'vote_draw', { p_game: gameId, p_agree: agree }),
+    // Notifications: on and off for this device (the browser's push subscription).
+    savePushSubscription: (sub: PushSub) =>
+      rpc<null>(client, 'save_push_subscription', {
+        p_endpoint: sub.endpoint,
+        p_p256dh: sub.p256dh,
+        p_auth: sub.auth,
+      }),
+    removePushSubscription: (endpoint: string) =>
+      rpc<null>(client, 'remove_push_subscription', { p_endpoint: endpoint }),
     // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.
     seatInvites: (gameId: string) => rpc<SeatInvite[]>(client, 'seat_invites', { p_game: gameId }),
 
@@ -159,6 +171,11 @@ export function gameService(client: SupabaseClient) {
       rows<OrdersRow>(client.from('orders').select('*').eq('phase_id', phaseId)),
     listDrawVotes: (phaseId: string) =>
       rows<DrawVote>(client.from('draw_votes').select('*').eq('phase_id', phaseId)),
+    // Your own subscriptions only (other Players' are never readable).
+    listPushSubscriptions: () =>
+      rows<PushSub & { user_id: string }>(
+        client.from('push_subscriptions').select('endpoint, p256dh, auth, user_id'),
+      ),
     listPhases: (gameId: string) =>
       rows<PhaseRow>(
         client

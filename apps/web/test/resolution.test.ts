@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseOrder } from '@accords/engine';
 import type { GameState } from '@accords/engine';
-import { admin, inviteCode, newPlayer, passDeadline, resolveNow } from './support';
+import { admin, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './support';
 import { localSupabase } from '../e2e/support/local-supabase';
 
 const england = (text: string) => parseOrder(text, 'england');
@@ -29,16 +29,6 @@ async function startedGame() {
   const seats = await ada.service.listSeats(gameId);
   const seatOf = (nation: string) => seats.find((s) => s.nation === nation)?.id as string;
   return { ada, bo, cy, gameId, phaseId, seatOf };
-}
-
-async function waitFor<T>(what: string, check: () => Promise<T | false>, ms = 15_000): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const found = await check();
-    if (found) return found;
-    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 250));
-  }
 }
 
 type T = Awaited<ReturnType<typeof startedGame>>;

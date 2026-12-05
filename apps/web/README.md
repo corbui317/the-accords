@@ -52,7 +52,7 @@ CI runs these in the `e2e` job of `.github/workflows/ci.yml`, which starts local
 
 Names are fixed by `docs/setup.md`; no values are committed. Locally, put them in the git-ignored `.env.local`; `.env.example` lists every name.
 
-Browser (public, built into the bundle): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY` (used from the notifications ticket on). Never put the service role key or any VAPID private key in a `VITE_` variable.
+Browser (public, built into the bundle): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY` (the Notifications page is inert without it). Never put the service role key or any VAPID private key in a `VITE_` variable.
 
 The service role key is used only by tests (read from local Supabase) and by Edge Functions.
 
@@ -132,3 +132,15 @@ The Game screen can show any past Phase: "Earlier" / "Later" buttons (a nav labe
 `vote_draw(game, agree)` (`gameService.voteDraw`) records a Nation's vote for the open Phase in `draw_votes` (members read them; nobody writes them directly). Any Nation still in the Game (not in `state_before.eliminated`) with a Player can vote; the first yes is the proposal. When every such Seat has voted yes, the Game becomes `finished` and the open Phase gets `resolved_at` (no results), which stops the resolver and every Deadline. Civil Disorder and Computer Seats cannot vote, so they do not block a Draw. Votes are per Phase: a new Phase starts with none. Voting is refused while paused.
 
 The Game screen shows a "Game over" region (Solo Victory from `state.winner`; otherwise a Draw shared by the Nations not eliminated) above the final Map, and a "Draw" section with votes and buttons. Tests: `test/draw.test.ts`, `e2e/game-end.spec.ts`.
+
+### Installing and notifications
+
+`public/manifest.webmanifest`, `public/sw.js` and the icons make the app installable (`main.tsx` registers the service worker; `e2e/installable.spec.ts` asks Chromium for installability errors). The service worker caches nothing; it shows pushes and opens the Game when one is tapped.
+
+Players turn notifications on and off per device on `/notifications` (`src/push.ts`, `Notifications.tsx`): `save_push_subscription` / `remove_push_subscription` (`gameService.savePushSubscription` / `removePushSubscription`) store the browser's subscription in `push_subscriptions` (own rows readable; https endpoints only).
+
+The `send-notifications` Edge Function (service role bearer only; `20260109000000_push.sql`) asks `notification_candidates()` who is due: `new_phase` to Seats with Orders to give when a Phase opens (only within its first hour), and `deadline_soon` in the last hour before the Deadline (a quarter of the Phase length if shorter) to Seats that have not submitted. Paused and finished Games are skipped. Each (Phase, Seat, kind) is claimed in `notifications_sent` before sending, so double triggers never double-notify; if every push service answers with a temporary error the claim is released and the next run retries. A 404/410 from a push service deletes that subscription. Woken by a trigger when a Phase opens and a pg_cron job every minute, both via `poke_notifier()`, which posts to the same host as `resolver_url` (so there is no extra production configuration).
+
+Web Push itself (VAPID signature, aes128gcm encryption) is `supabase/functions/_shared/webpush.ts`, plain Web Crypto, tested with `npm test`. The server needs only `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`; it works the public key out of the private one.
+
+Tests use a fake sender: with `service_config.push_sender = 'fake'` (local seed only, never production) every push is recorded in `push_deliveries` with status `fake` instead of being sent; real sends are recorded there too (`sent`, `gone`, `failed`). Scenario tests: `apps/web/test/notifications.test.ts` (helpers `subscribe`, `notifyNow`, `deliveriesTo` in `test/support.ts`). The e2e test stubs the browser's `subscribe` call because headless Chromium cannot reach a push service; the e2e build uses a public key only (its private half was discarded).
