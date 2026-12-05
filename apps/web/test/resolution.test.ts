@@ -245,3 +245,31 @@ describe('after the Phase', () => {
     expect(await resolveNow(game?.current_phase_id ?? '')).toMatchObject([{ resolved: false }]);
   });
 });
+
+describe('a Phase nobody with a Player has anything to order in', () => {
+  it('is offered to the resolver and resolves at once, without waiting for the Deadline (review)', async () => {
+    const t = await startedGame();
+    // Winter: only Russia (Civil Disorder) owes a build; England, France and Germany are level.
+    const open = (await state(t, t.phaseId))!.state_before as GameState;
+    const { error } = await admin()
+      .from('phases')
+      .update({
+        kind: 'adjustments',
+        season: 'winter',
+        state_before: {
+          ...open,
+          phase: 'adjustments',
+          season: 'winter',
+          units: open.units.filter((u) => !(u.nation === 'russia' && u.province === 'war')),
+        },
+      })
+      .eq('id', t.phaseId);
+    if (error) throw error;
+
+    const { data: candidates } = await admin().rpc('candidate_phases');
+    expect(candidates).toContain(t.phaseId);
+    expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);
+    const game = await t.ada.service.getGame(t.gameId);
+    expect(game?.current_phase_id).not.toBe(t.phaseId);
+  });
+});

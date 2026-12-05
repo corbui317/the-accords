@@ -3,7 +3,7 @@
 // the request must carry the service role key.
 //
 // A Phase is resolved when its Deadline has passed, or when every Seat that has something to
-// order has submitted. Games that are paused or not in play are left alone. Seats with no Orders
+// order has submitted (also when no Seat with a Player has anything to order). Games that are paused or not in play are left alone. Seats with no Orders
 // get the engine's defaults (Units hold; retreats and adjustments follow the rule book).
 // The resolve_phase database function stores the outcome and is idempotent, so two callers
 // racing on one Phase resolve it once.
@@ -64,8 +64,13 @@ async function resolvePhase(phaseId: string): Promise<Outcome> {
   const byseat = new Map(saved.map((o) => [o.seat_id, o]));
   const pending = new Set(pendingNations(map, phase.state_before) as string[]);
   const waiting = seats.filter((s) => s.user_id && pending.has(s.nation));
+  const humansPlaying = seats.some((s) => s.user_id);
   const due = Date.now() >= new Date(phase.deadline).getTime();
-  const everyoneSubmitted = waiting.length > 0 && waiting.every((s) => byseat.get(s.id)?.submitted);
+  // With nobody to wait for (only Civil Disorder Nations have anything to order) the Phase is
+  // ready at once, as long as some Player is in the Game: a Game with no Players waits for its
+  // Deadline instead of racing through Phases.
+  const everyoneSubmitted =
+    waiting.every((s) => byseat.get(s.id)?.submitted) && (waiting.length > 0 || humansPlaying);
   if (!due && !everyoneSubmitted) return skip('not ready');
 
   // Orders saved but not submitted still count at the Deadline. Nations without a Player
