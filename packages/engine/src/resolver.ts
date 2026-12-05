@@ -39,8 +39,6 @@ export class Resolver {
   private readonly movesTo = new Map<ProvinceId, Entry[]>();
   private readonly convoys: Entry[];
   private readonly depList: Entry[] = [];
-  private readonly stack: Entry[] = [];
-  private readonly edges = new Map<Entry, Set<Entry>>();
 
   constructor(
     private readonly ix: MapIndex,
@@ -60,14 +58,9 @@ export class Resolver {
   // --- guess and check ---------------------------------------------------------------
 
   resolve(entry: Entry): boolean {
-    const caller = this.stack[this.stack.length - 1];
-    if (caller) {
-      const set = this.edges.get(caller) ?? new Set<Entry>();
-      set.add(entry);
-      this.edges.set(caller, set);
-    }
     if (entry.state === RESOLVED) return entry.resolution;
     if (entry.state === GUESSING) {
+      // Pushed on every visit, even if already listed: the caller must see that it used a guess.
       this.depList.push(entry);
       return entry.resolution;
     }
@@ -77,9 +70,12 @@ export class Resolver {
     entry.state = GUESSING;
     const first = this.evaluate(entry);
     if (this.depList.length === old) {
-      entry.resolution = first;
-      entry.state = RESOLVED;
-      return first;
+      // A backup rule may already have settled this Order while it was being evaluated.
+      if (entry.state !== RESOLVED) {
+        entry.resolution = first;
+        entry.state = RESOLVED;
+      }
+      return entry.resolution;
     }
     if (this.depList[old] !== entry) {
       // Depends on somebody else's guess: keep this result as a guess of its own, so that it
@@ -99,8 +95,10 @@ export class Resolver {
       entry.state = RESOLVED;
       return first;
     }
+    // Neither guess is stable: the Orders guessed since `old` form the cycle.
+    const changed = this.backupRule(this.depList.slice(old));
     this.forget(old);
-    if (!this.backupRule(entry)) {
+    if (!changed) {
       // No rule applies (cannot happen with well-formed Orders): fail the Order.
       entry.resolution = false;
       entry.state = RESOLVED;
@@ -109,64 +107,35 @@ export class Resolver {
     return this.resolve(entry);
   }
 
+  /** Drops the guesses made since `old`. Orders already settled stay settled. */
   private forget(old: number): void {
-    for (const dep of this.depList.slice(old)) dep.state = UNRESOLVED;
+    for (const dep of this.depList.slice(old)) if (dep.state !== RESOLVED) dep.state = UNRESOLVED;
     this.depList.length = old;
   }
 
   private evaluate(entry: Entry): boolean {
-    this.stack.push(entry);
-    try {
-      switch (entry.kind) {
-        case 'move':
-          return this.moveSucceeds(entry);
-        case 'support':
-          return this.supportStatus(entry) === 'given';
-        case 'convoy':
-          return !this.isDislodged(entry);
-        case 'hold':
-          return true;
-      }
-    } finally {
-      this.stack.pop();
+    switch (entry.kind) {
+      case 'move':
+        return this.moveSucceeds(entry);
+      case 'support':
+        return this.supportStatus(entry) === 'given';
+      case 'convoy':
+        return !this.isDislodged(entry);
+      case 'hold':
+        return true;
     }
   }
 
-  /** The Orders that (transitively) depend on `entry` and that it depends on. */
-  private cycleOf(entry: Entry): Entry[] {
-    const reach = (from: Entry, next: (e: Entry) => Iterable<Entry>): Set<Entry> => {
-      const seen = new Set<Entry>();
-      const todo = [from];
-      while (todo.length > 0) {
-        const current = todo.pop() as Entry;
-        for (const other of next(current)) {
-          if (!seen.has(other)) {
-            seen.add(other);
-            todo.push(other);
-          }
-        }
-      }
-      return seen;
-    };
-    const forward = reach(entry, (e) => this.edges.get(e) ?? []);
-    const reverse = new Map<Entry, Entry[]>();
-    for (const [from, tos] of this.edges) {
-      for (const to of tos) reverse.set(to, [...(reverse.get(to) ?? []), from]);
-    }
-    const backward = reach(entry, (e) => reverse.get(e) ?? []);
-    return [entry, ...forward].filter(
-      (e, i, all) => all.indexOf(e) === i && (e === entry || backward.has(e)),
-    );
-  }
-
-  /** Circular movement succeeds; a convoy paradox makes the convoyed Move fail (Szykman). */
-  private backupRule(entry: Entry): boolean {
+  /**
+   * Circular movement succeeds; a convoy paradox makes the convoyed Move fail (Szykman).
+   * Orders already settled are never changed.
+   */
+  private backupRule(cycle: Entry[]): boolean {
     let changed = false;
-    const cycle = this.cycleOf(entry);
     const convoyOrders = cycle.filter((e) => e.kind === 'convoy');
     if (convoyOrders.length === 0) {
       for (const e of cycle) {
-        if (e.kind === 'move') {
+        if (e.kind === 'move' && e.state !== RESOLVED) {
           e.resolution = true;
           e.state = RESOLVED;
           changed = true;
@@ -177,6 +146,7 @@ export class Resolver {
         if (
           move.kind === 'move' &&
           move.convoyed &&
+          move.state !== RESOLVED &&
           convoyOrders.some((c) => this.serves(c, move))
         ) {
           move.paradoxFailed = true;
@@ -186,7 +156,6 @@ export class Resolver {
         }
       }
     }
-    for (const e of cycle) if (e.state !== RESOLVED) e.state = UNRESOLVED;
     return changed;
   }
 

@@ -39,6 +39,25 @@ describe('DATC 6.C circular movement', () => {
 });
 
 describe('Long cycles', () => {
+  it('keeps a Move that bounced off a circular movement bounced', () => {
+    // Russia's Army is settled as bounced; the circle settled by the backup rule must not
+    // turn that into a success.
+    const r = play('turkey: F ank, A con, A smy, F bla; russia: A arm', [
+      'F ank - con',
+      'A con - smy',
+      'A smy - ank',
+      'F bla S A smy - ank',
+      'A arm - ank',
+    ]);
+    expect(r.outcome('A arm - ank')).toBe('bounced');
+    expect([r.at('con'), r.at('smy'), r.at('ank'), r.at('arm')]).toEqual([
+      'F con',
+      'A smy',
+      'A ank',
+      'A arm',
+    ]);
+  });
+
   it('settles a circle of 46 Armies around the whole Map quickly', () => {
     // Every Move asks about the next one twice (attack and hold strength), so working out an
     // Order again each time it is asked during a guess would take exponential time.
