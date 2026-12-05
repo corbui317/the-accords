@@ -32,8 +32,8 @@ test('a Player turns notifications on and off', async ({ page, context, baseURL 
   await page.getByRole('link', { name: 'Notifications' }).click();
   await expect(page.getByText('Notifications are off on this device.')).toBeVisible();
 
-  const { url, serviceRoleKey } = localSupabase();
-  const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false } });
+  const { url, secretKey } = localSupabase();
+  const admin = createClient(url, secretKey, { auth: { persistSession: false } });
   const saved = async () =>
     (await admin.from('push_subscriptions').select('endpoint').eq('endpoint', endpoint)).data;
 

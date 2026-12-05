@@ -37,11 +37,11 @@ describe('second factor for email-link sign-ins', () => {
     const ada = await emailLinkPlayer('Ada');
     const client = await ada.signIn();
     const token = (await client.auth.getSession()).data.session?.access_token as string;
-    const { url, anonKey } = localSupabase();
+    const { url, publishableKey } = localSupabase();
     const res = await fetch(`${url}/functions/v1/save-orders`, {
       method: 'POST',
       headers: {
-        apikey: anonKey,
+        apikey: publishableKey,
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },

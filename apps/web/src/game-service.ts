@@ -121,7 +121,11 @@ export function gameService(client: SupabaseClient) {
         body: { phase_id: phaseId, orders, submitted },
       });
       if (error) {
-        const body = await (error as { context?: Response }).context?.json().catch(() => null);
+        const res = (error as { context?: Response }).context;
+        // The gateway checks the sign-in token before the function runs (verify_jwt, ADR 0008), so
+        // an expired or missing token is a bare 401 here, not the function's own message.
+        if (res?.status === 401) throw new Error('Sign in first');
+        const body = await res?.json().catch(() => null);
         throw new Error((body as { error?: string } | null)?.error ?? error.message);
       }
       return data?.orders ?? [];

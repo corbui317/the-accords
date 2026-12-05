@@ -228,11 +228,30 @@ need() { _existing "$1" || true; }
 # note_skip "text": remember something the human still has to do by hand.
 note_skip() { SKIPPED+=("$1"); }
 
+# drop_env KEY...: remove every KEY line from ENV_FILE (keeps the file's mode and symlink).
+drop_env() {
+  local k tmp dropped=()
+  [[ -f "$ENV_FILE" ]] || return 0
+  for k in "$@"; do
+    grep -qE "^(export[[:space:]]+)?${k}=" "$ENV_FILE" || continue
+    tmp=$(mktemp)
+    grep -vE "^(export[[:space:]]+)?${k}=" "$ENV_FILE" > "$tmp" || true
+    cat "$tmp" > "$ENV_FILE"
+    rm -f "$tmp"
+    dropped+=("$k")
+  done
+  (( ${#dropped[@]} )) && printf '  %s✓ removed%s legacy %s from %s\n' "$GREEN" "$RESET" "${dropped[*]}" "$ENV_FILE"
+  return 0
+}
+
 SB_DASH="https://supabase.com/dashboard"
 
 stage_supabase() {
   stage "Supabase: account, project and keys"
-  gate SUPABASE_PROJECT_REF VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN || return 0
+  # An earlier version of this wizard saved the legacy keys: drop them before anything else,
+  # so redoing or skipping this stage always leaves .env.local on the new keys only.
+  drop_env VITE_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY
+  gate SUPABASE_PROJECT_REF VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN || return 0
 
   say "Supabase holds the database, sign-in and the server functions."
   open_url "$SB_DASH/sign-up"
@@ -256,13 +275,15 @@ stage_supabase() {
   write_env VITE_SUPABASE_URL "https://${SUPABASE_PROJECT_REF}.supabase.co"
 
   open_url "$SB_DASH/project/${SUPABASE_PROJECT_REF}/settings/api-keys"
-  note "Supabase is moving to 'publishable' and 'secret' keys. The Accords uses the classic names:"
-  step "Open the 'Legacy API keys' tab. Copy the 'anon' 'public' key."
-  ask VITE_SUPABASE_ANON_KEY "Paste the anon key (public):"
-  write_env VITE_SUPABASE_ANON_KEY "$VITE_SUPABASE_ANON_KEY"
-  step "On the same tab, click Reveal on the 'service_role' key and copy it. Keep it private."
-  ask_secret SUPABASE_SERVICE_ROLE_KEY "Paste the service_role key:"
-  write_env SUPABASE_SERVICE_ROLE_KEY "$SUPABASE_SERVICE_ROLE_KEY"
+  step "On the 'Publishable key and secret keys' tab, copy the publishable key (starts with sb_publishable_)."
+  note "Not the 'Legacy anon, service_role API keys' tab: the anon and service_role keys are never used."
+  while :; do
+    ask VITE_SUPABASE_PUBLISHABLE_KEY "Paste the publishable key:"
+    [[ "$VITE_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] && break
+    warn "That is not a publishable key (it starts with sb_publishable_). Try again."
+  done
+  write_env VITE_SUPABASE_PUBLISHABLE_KEY "$VITE_SUPABASE_PUBLISHABLE_KEY"
+  note "The Accords never uses the legacy Supabase keys. No secret key is saved on this computer."
 
   open_url "$SB_DASH/account/tokens"
   step "Generate new token. Name: the-accords-ci. Copy it now, it is shown once."
@@ -387,9 +408,9 @@ stage_vercel() {
   step "Import Git Repository → corbui317/the-accords → Import."
   step "Framework Preset: Vite."
   step "Environment Variables: add these three (leave Production and Preview ticked):"
-  say "    VITE_SUPABASE_URL        = $(need VITE_SUPABASE_URL)"
-  say "    VITE_SUPABASE_ANON_KEY   = $(need VITE_SUPABASE_ANON_KEY)"
-  say "    VITE_VAPID_PUBLIC_KEY    = $(need VITE_VAPID_PUBLIC_KEY)"
+  say "    VITE_SUPABASE_URL             = $(need VITE_SUPABASE_URL)"
+  say "    VITE_SUPABASE_PUBLISHABLE_KEY = $(need VITE_SUPABASE_PUBLISHABLE_KEY)"
+  say "    VITE_VAPID_PUBLIC_KEY         = $(need VITE_VAPID_PUBLIC_KEY)"
   note "These three are public by design (they end up in the browser). Nothing secret goes in Vercel."
   step "Click Deploy. The first build may fail until the web app lands in milestone 2; that is expected."
   note "Root Directory, Build Command and Output Directory get finalised after milestone 2 merges."
@@ -403,8 +424,8 @@ stage_write() {
   gate || return 0
   local k ref tmp missing=()
   say "$ENV_FILE already holds everything captured so far (git-ignored)."
-  for k in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_VAPID_PUBLIC_KEY \
-           SUPABASE_SERVICE_ROLE_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT \
+  for k in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_VAPID_PUBLIC_KEY \
+           VAPID_PRIVATE_KEY VAPID_SUBJECT \
            GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET \
            SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD; do
     have "$k" || missing+=("$k")
@@ -421,7 +442,7 @@ stage_write() {
   done
 
   say "Supabase Edge Function secrets (VAPID_PRIVATE_KEY, VAPID_SUBJECT):"
-  note "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided to Edge Functions automatically."
+  note "SUPABASE_URL and the project's secret keys (SUPABASE_SECRET_KEYS) are provided to Edge Functions automatically."
   ref=$(need SUPABASE_PROJECT_REF)
   if have VAPID_PRIVATE_KEY VAPID_SUBJECT SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN && command -v supabase >/dev/null 2>&1; then
     tmp=$(umask 077; mktemp)
@@ -441,9 +462,117 @@ stage_write() {
   pause "Press Enter to finish"
 }
 
+stage_database() {
+  stage "Database: link the project and push the migrations"
+  gate || return 0
+  local ref
+  ref=$(need SUPABASE_PROJECT_REF)
+  if [[ -z "$ref" ]]; then
+    note_skip "Database push (needs the project ref from stage 1)"
+    return 0
+  fi
+  say "Run these in the repo, in a terminal where SUPABASE_ACCESS_TOKEN is set (it is in $ENV_FILE):"
+  say "    npx supabase link --project-ref $ref"
+  say "    npx supabase db push"
+  note "Never run supabase/seed.sql against this project: it is local-only (it allows password sign-ins)."
+  note "Do not add allow_password_sessions or push_sender rows to service_config."
+  note "The functions are deployed after the scheduler key exists (stages 8 and 9)."
+  pause "Press Enter when the push has succeeded"
+}
+
+stage_functions() {
+  stage "Deploy the functions"
+  gate || return 0
+  local ref
+  ref=$(need SUPABASE_PROJECT_REF)
+  if [[ -z "$ref" ]]; then
+    note_skip "Deploy the functions (needs the project ref from stage 1)"
+    return 0
+  fi
+  warn "Deploy only after the scheduler key exists (previous stage). After you create or rotate that key,"
+  warn "run these again to be safe: the two scheduled functions must see the new key."
+  say "Run these in the repo, with SUPABASE_ACCESS_TOKEN set:"
+  say "    npx supabase functions deploy save-orders"
+  say "    npx supabase functions deploy resolve-phases --no-verify-jwt"
+  say "    npx supabase functions deploy send-notifications --no-verify-jwt"
+  note "save-orders keeps JWT verification on (Players' sign-in token). The other two are called by the"
+  note "database with the scheduler key, which they check themselves."
+  pause "Press Enter when all three deploys have succeeded"
+  say "Last step, once a Phase has resolved by itself (submit Orders in a test Game):"
+  step "Project Settings → API Keys → Legacy anon, service_role API keys → disable them."
+  note "That also kills any legacy key that was ever copied. It can be undone in the dashboard."
+  note_skip "After a Phase resolves in production: turn the legacy API keys off in the Supabase dashboard"
+  pause "Press Enter to finish"
+}
+
+# store_scheduler_key REF KEY: put the resolver_url row and the Vault secret into the hosted database
+# with psql. The key travels on psql's standard input only: never an argument, a file or the screen.
+store_scheduler_key() {
+  local ref="$1" key="$2" sql err rc=0
+  command -v psql >/dev/null 2>&1 || return 1
+  have SUPABASE_DB_PASSWORD || return 1
+  sql="insert into public.service_config (key, value) values ('resolver_url', 'https://${ref}.supabase.co/functions/v1/resolve-phases')
+on conflict (key) do update set value = excluded.value;
+do \$\$ begin
+  if exists (select 1 from vault.secrets where name = 'scheduler_key') then
+    perform vault.update_secret((select id from vault.secrets where name = 'scheduler_key'), '${key}');
+  else
+    perform vault.create_secret('${key}', 'scheduler_key');
+  end if;
+end \$\$;"
+  err=$(printf '%s\n' "$sql" | PGHOST="db.${ref}.supabase.co" PGPORT=5432 PGUSER=postgres PGDATABASE=postgres \
+    PGSSLMODE=require PGCONNECT_TIMEOUT=15 PGPASSWORD="$(need SUPABASE_DB_PASSWORD)" \
+    psql -X -q -v ON_ERROR_STOP=1 2>&1 >/dev/null) || rc=$?
+  if (( rc )); then
+    warn "psql could not store it: $(printf '%s' "${err//"$key"/<key>}" | head -n 3)"
+    return 1
+  fi
+}
+
+stage_scheduler() {
+  stage "Scheduler key: how the database calls the game functions"
+  gate || return 0
+  local ref SCHEDULER_KEY=""
+  ref=$(need SUPABASE_PROJECT_REF)
+  if [[ -z "$ref" ]]; then
+    note_skip "Scheduler key in Vault (needs the project ref from stage 1)"
+    return 0
+  fi
+  say "Every minute the database wakes resolve-phases and send-notifications with a secret key named"
+  say "scheduler. The key lives in Supabase Vault, never in $ENV_FILE, so you only copy it once, now."
+  warn "The database must be pushed (previous stage). Deploy the functions only AFTER this stage."
+  note "Re-running or rotating: key names are unique, so first delete the old key named scheduler in the"
+  note "dashboard, then create the new one below. This stage updates the Vault secret. Then redeploy the"
+  note "two scheduled functions (next stage). Phases resolve again within a minute."
+  open_url "$SB_DASH/project/${ref}/settings/api-keys"
+  step "On the 'Publishable key and secret keys' tab, under Secret keys, click Create new secret key."
+  step "Name: scheduler. Create, then reveal and copy the key (starts with sb_secret_)."
+  while :; do
+    ask_secret SCHEDULER_KEY "Paste the scheduler secret key (hidden):"
+    [[ "$SCHEDULER_KEY" =~ ^sb_secret_[A-Za-z0-9_-]+$ ]] && break
+    warn "That is not a secret key (it starts with sb_secret_). Try again."
+  done
+  if store_scheduler_key "$ref" "$SCHEDULER_KEY"; then
+    printf '  %s✓ stored%s the scheduler key in Vault (scheduler_key) and set resolver_url\n' "$GREEN" "$RESET"
+  else
+    warn "Not stored from here. Run this in the Supabase SQL editor, replacing the placeholder with the key:"
+    open_url "$SB_DASH/project/${ref}/sql/new"
+    say "    insert into public.service_config (key, value) values"
+    say "      ('resolver_url', 'https://${ref}.supabase.co/functions/v1/resolve-phases')"
+    say "    on conflict (key) do update set value = excluded.value;"
+    say "    select vault.create_secret('<scheduler secret key>', 'scheduler_key');"
+    note "If scheduler_key already exists, use instead: select vault.update_secret("
+    note "  (select id from vault.secrets where name = 'scheduler_key'), '<scheduler secret key>');"
+    note_skip "Scheduler key: run the SQL above in the Supabase SQL editor (docs/setup.md, Scheduled Phase resolution)"
+  fi
+  SCHEDULER_KEY=""
+  note_skip "Redeploy resolve-phases and send-notifications after creating or rotating the scheduler key (next stage)"
+  pause "Press Enter to go on to deploying the functions"
+}
+
 run_wizard() {
 
-TOTAL_STAGES=6
+TOTAL_STAGES=9
 
 # Always run from the repo root and keep local values in the git-ignored .env.local.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -457,6 +586,9 @@ stage_email_mfa
 stage_push
 stage_vercel
 stage_write
+stage_database
+stage_scheduler
+stage_functions
 
 finish
 }

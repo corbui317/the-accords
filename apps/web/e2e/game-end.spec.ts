@@ -41,12 +41,11 @@ async function startedGame(browser: Browser, baseURL: string | undefined, name: 
 }
 
 const service = () => {
-  const { url, serviceRoleKey } = localSupabase();
+  const { url, secretKey } = localSupabase();
   return {
     url,
     headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+      apikey: secretKey,
       'Content-Type': 'application/json',
     },
   };

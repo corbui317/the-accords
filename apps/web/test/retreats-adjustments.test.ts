@@ -244,10 +244,10 @@ describe('Winter adjustment Phase', () => {
 
 // Submitting wakes the resolver, so the Phase may already be resolved; poke it too and wait.
 async function resolvePhase(phaseId: string) {
-  const { url, serviceRoleKey } = localSupabase();
+  const { url, secretKey } = localSupabase();
   await fetch(`${url}/functions/v1/resolve-phases`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ phase_id: phaseId }),
   });
   for (let i = 0; i < 60; i++) {

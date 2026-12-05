@@ -1,9 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-export const configured = Boolean(url && anonKey);
+export const configured = Boolean(url && publishableKey);
 
-// Only the public URL and anon key ever reach the browser (see README).
-export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'missing');
+// Only the public URL and publishable key ever reach the browser (see README).
+export const supabase = createClient(url ?? 'http://localhost', publishableKey ?? 'missing');

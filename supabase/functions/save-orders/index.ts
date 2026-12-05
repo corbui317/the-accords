@@ -1,9 +1,10 @@
 // Saves a Seat's Orders for the current Phase. Body: { phase_id, orders, submitted? }.
 // The Orders are checked against the rules engine (checkOrders, which uses legalOrders), so the
 // server accepts exactly the Orders the browser offers. Then the save_orders database function
-// stores them, called with the service role because Players cannot call it themselves.
+// stores them, called with the secret key because Players cannot call it themselves.
 // Plain fetch against Supabase's REST endpoints: no npm imports, so it boots offline.
 import { checkOrders, maps } from '../_shared/rules.js';
+import { publishableKey, serverKey } from '../_shared/keys.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -18,8 +19,10 @@ function reply(body: unknown, status = 200): Response {
 }
 
 const url = Deno.env.get('SUPABASE_URL') as string;
-const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') as string;
-const asService = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+// Server calls carry the secret key on `apikey` only (secret keys are not JWTs). Calls made with
+// the Player's own token carry the publishable key, like the browser does.
+const asService = { apikey: serverKey(Deno.env.toObject()) };
+const publishable = publishableKey(Deno.env.toObject());
 
 async function select<T>(table: string, query: string): Promise<T | null> {
   const res = await fetch(`${url}/rest/v1/${table}?${query}&limit=1`, { headers: asService });
@@ -34,7 +37,7 @@ Deno.serve(async (req: Request) => {
   // Who is asking: the session token the browser sent.
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '');
   const who = await fetch(`${url}/auth/v1/user`, {
-    headers: { apikey: serviceKey, Authorization: `Bearer ${token}` },
+    headers: { apikey: publishable, Authorization: `Bearer ${token}` },
   });
   const userId = who.ok ? ((await who.json()) as { id?: string }).id : undefined;
   if (!userId) return reply({ error: 'Sign in first' }, 401);
@@ -44,7 +47,7 @@ Deno.serve(async (req: Request) => {
   const allowed = await fetch(`${url}/rest/v1/rpc/session_ok`, {
     method: 'POST',
     headers: {
-      apikey: serviceKey,
+      apikey: publishable,
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },

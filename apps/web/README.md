@@ -16,7 +16,7 @@ Create `.env.local` in the repo root (git-ignored) with the local values:
 
 ```
 VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_ANON_KEY=<ANON_KEY from supabase status>
+VITE_SUPABASE_PUBLISHABLE_KEY=<PUBLISHABLE_KEY from supabase status>
 ```
 
 Then `npm run dev -w @accords/web` and open http://localhost:5173.
@@ -43,7 +43,7 @@ Sign-in emails sent by local Supabase appear in the Mailpit inbox at http://127.
 
 Helpers in `apps/web/e2e/support/sign-in.ts`:
 
-- `testSignIn(page, email, baseURL)`: the test-only sign-in. It uses the service role key (never available to the app) to generate a magic link and opens it. Use it to start any test as a signed-in Player.
+- `testSignIn(page, email, baseURL)`: the test-only sign-in. It uses the secret key (never available to the app) to generate a magic link and opens it. Use it to start any test as a signed-in Player.
 - `emailedLink(email)`: reads the real sign-in email from the local Mailpit inbox, to test the email-link flow itself.
 
 CI runs these in the `e2e` job of `.github/workflows/ci.yml`, which starts local Supabase first.
@@ -52,9 +52,9 @@ CI runs these in the `e2e` job of `.github/workflows/ci.yml`, which starts local
 
 Names are fixed by `docs/setup.md`; no values are committed. Locally, put them in the git-ignored `.env.local`; `.env.example` lists every name.
 
-Browser (public, built into the bundle): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY` (the Notifications page is inert without it). Never put the service role key or any VAPID private key in a `VITE_` variable.
+Browser (public, built into the bundle): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_VAPID_PUBLIC_KEY` (the Notifications page is inert without it). Never put the secret key or any VAPID private key in a `VITE_` variable.
 
-The service role key is used only by tests (read from local Supabase) and by Edge Functions.
+The secret key is used only by tests (the CLI's `SECRET_KEY` from `supabase status`, via `localSupabase()`) and by Edge Functions (from `SUPABASE_SECRET_KEYS`).
 
 ## Sign-in
 
@@ -73,7 +73,7 @@ Every change to a Game goes through one Postgres function in `supabase/migration
 - Each operation is `security definer`, `set search_path = ''`, takes `auth.uid()` as the caller, checks the rules, and `raise exception '<plain English>'` when the request is not allowed. Lock the Game row (`select ... for update`) when the operation depends on its status.
 - End each migration that adds functions by revoking `execute` from `public, anon` and granting it to `authenticated` (Postgres grants new functions to everyone by default).
 - `apps/web/src/game-service.ts` is the typed doorway: one method per function plus the reads RLS allows. Add a method there, then call it from screens and tests. Errors surface as `Error(message)`.
-- Operations that need the rules engine (resolving a Phase) cannot run inside Postgres. They will run in an Edge Function that calls `adjudicate` with the service role. The starting position is the one exception: `map_starts` holds a copy of each Map's `initialState`, and `test/map-starts.test.ts` fails if it drifts from the engine (add a migration replacing the row when a Map changes).
+- Operations that need the rules engine (resolving a Phase) cannot run inside Postgres. They will run in an Edge Function that calls `adjudicate` with the secret key. The starting position is the one exception: `map_starts` holds a copy of each Map's `initialState`, and `test/map-starts.test.ts` fails if it drifts from the engine (add a migration replacing the row when a Map changes).
 
 Tables so far: `games` (Game Settings, status, invite code, current Phase), `game_members` (Players who joined, the Host included), `seats` (one per Nation; Player or Computer; `user_id` null means Civil Disorder once the Game starts), `phases` (Deadline, `state_before`, `results`), `map_starts`. A Seat is created per Nation at creation; Nations are dealt (random Games) or claimed (pick Games) and any member still without a Seat at start is dealt a free one. The invite is a column on `games` (`invite_code`), not a separate table.
 
@@ -83,7 +83,7 @@ Host tools (`20260106000000_host_tools.sql`, all refuse anyone but the Host, and
 
 ### Tests
 
-`npm run test:db` (needs `npm run db:start`) runs `apps/web/test/*.test.ts`: scenario tests that call the game service as different Players (`newPlayer()` in `test/support.ts` gives a signed-in client with only the anon key, like the browser) and RLS tests. Put new scenarios in `test/game-service.test.ts` and read-access checks in `test/rls.test.ts`.
+`npm run test:db` (needs `npm run db:start`) runs `apps/web/test/*.test.ts`: scenario tests that call the game service as different Players (`newPlayer()` in `test/support.ts` gives a signed-in client with only the publishable key, like the browser) and RLS tests. Put new scenarios in `test/game-service.test.ts` and read-access checks in `test/rls.test.ts`.
 
 ### Routes
 
@@ -97,13 +97,13 @@ Host tools (`20260106000000_host_tools.sql`, all refuse anyone but the Host, and
 
 How the server checks Orders (decision for every engine-dependent operation): **the engine stays the single source of legality, and it runs in an Edge Function.**
 
-- `supabase/functions/save-orders` is called by the browser (`saveOrders` in `game-service.ts`). It identifies the caller from the session token, reads the Phase's `state_before` and the caller's Seat, runs `checkOrders` (`src/orders.ts`, built on the engine's `legalOrders` and `legalBuilds`) and rejects any Order not in the list or a second Order for one Unit. Only then does it call the `save_orders` database function with the service role.
-- `save_orders` is granted to `service_role` only, so Players cannot skip the check; the `orders` table has no write policies. The database function still checks the Seat, the Game being active and not paused, the Phase being current and unresolved, and the Deadline.
+- `supabase/functions/save-orders` is called by the browser (`saveOrders` in `game-service.ts`). It identifies the caller from the session token, reads the Phase's `state_before` and the caller's Seat, runs `checkOrders` (`src/orders.ts`, built on the engine's `legalOrders` and `legalBuilds`) and rejects any Order not in the list or a second Order for one Unit. Only then does it call the `save_orders` database function with the secret key.
+- `save_orders` is granted to the secret-key role (`service_role` in Postgres) only, so Players cannot skip the check; the `orders` table has no write policies. The database function still checks the Seat, the Game being active and not paused, the Phase being current and unresolved, and the Deadline.
 - The browser offers exactly the same list (`legalFor` in `src/orders.ts`, narrowed tap by tap in `src/order-entry.ts`), so a rejection only happens to a tampered or stale request.
 - Deno cannot read the workspace packages, so `npm run build:functions` bundles the engine, the Europe Map data and `checkOrders` into `supabase/functions/_shared/rules.js` (generated, committed, ignored by prettier and eslint). **Run it after any change to the engine, a Map or `src/orders.ts`**; CI fails if the committed bundle is stale. A later Edge Function (resolving Phases) imports `maps` and `adjudicate` from the same bundle: add the export to `scripts/function-entry/rules.ts`.
 - The function uses plain `fetch` against Supabase's REST and Auth endpoints (no npm imports), so it boots without network access. `verify_jwt` is off in `supabase/config.jsonc` because the function checks the token itself (it also works with the new non-JWT API keys).
 - `supabase start` serves `supabase/functions` automatically, but only functions that exist when it starts: after adding a function, `npm run db:stop && npm run db:start`. Editing an existing function hot-reloads.
-- Production: deploy with `npx supabase functions deploy save-orders` (CI deploy comes with the setup tickets). Edge Functions get `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` automatically.
+- Production: deploy with `npx supabase functions deploy save-orders` (CI deploy comes with the setup tickets). Edge Functions get `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS` and `SUPABASE_SECRET_KEYS` (JSON keyed by name) automatically; `_shared/keys.ts` reads them. `save-orders` keeps `verify_jwt` on.
 
 Secrecy: `orders` read policy is "a Seat reads its own row, or any member reads once the Phase has `resolved_at`". Who has submitted is shown through `phase_submissions(phase)` (Seat and flag only), never the Orders. `set_submitted` flips the flag without touching the Orders (a Seat with no saved Orders submits an empty list: every Unit holds). Saving Orders in the app withdraws a submission; saving through `saveOrders` takes a `submitted` argument.
 
@@ -111,9 +111,9 @@ Order entry in the app: tap one of your Units (blue outline), choose Hold / Move
 
 ### Resolving Phases
 
-The `resolve-phases` Edge Function (`supabase/functions/resolve-phases`) runs the engine's `adjudicate` and stores the outcome through the service-role-only `resolve_phase` function, which is idempotent per Phase (a second call returns null) and, under the Game lock, refuses (null) when the Deadline or the Orders have changed since the function read them. It resolves a Phase when its Deadline has passed or every Seat with something to order has submitted (`pendingNations`); paused Games and finished Games are skipped. It needs the service role key as the bearer token and takes `{}` (look at every candidate Phase) or `{ "phase_id": "..." }`.
+The `resolve-phases` Edge Function (`supabase/functions/resolve-phases`) runs the engine's `adjudicate` and stores the outcome through the secret-key-only `resolve_phase` function, which is idempotent per Phase (a second call returns null) and, under the Game lock, refuses (null) when the Deadline or the Orders have changed since the function read them. It resolves a Phase when its Deadline has passed or every Seat with something to order has submitted (`pendingNations`); paused Games and finished Games are skipped. It has `verify_jwt` off and accepts only the secret key on the `apikey` header (`fromScheduler` in `_shared/keys.ts`; the `scheduler` key in production, the local secret key locally; Player tokens and the publishable key get 401). It takes `{}` (look at every candidate Phase) or `{ "phase_id": "..." }`.
 
-What wakes it: a pg_cron job (`resolve-phases`, every minute) and a trigger on `orders` when a Seat submits, both calling `poke_resolver()`, which posts to the URL in the `service_config` table (`resolver_url`, `resolver_key`) with pg_net. `supabase/seed.sql` sets those for local Supabase; production needs the same two rows (see `docs/setup.md`).
+What wakes it: a pg_cron job (`resolve-phases`, every minute) and a trigger on `orders` when a Seat submits, both calling `poke_resolver()`, which posts with pg_net to the URL in the `service_config` table (`resolver_url`), sending the secret key stored in Vault (`scheduler_key`) on the `apikey` header. `supabase/seed.sql` sets the URL and stores the CLI's local secret key in Vault; production needs the URL row and the Vault secret (see `docs/setup.md`).
 
 In tests, simulate a Deadline by setting `phases.deadline` into the past with the service client and POSTing to `/functions/v1/resolve-phases` (see `apps/web/test/resolution.test.ts`).
 
@@ -139,7 +139,7 @@ The Game screen shows a "Game over" region (Solo Victory from `state.winner`; ot
 
 Players turn notifications on and off per device on `/notifications` (`src/push.ts`, `Notifications.tsx`): `save_push_subscription` / `remove_push_subscription` (`gameService.savePushSubscription` / `removePushSubscription`) store the browser's subscription in `push_subscriptions` (own rows readable; https endpoints only).
 
-The `send-notifications` Edge Function (service role bearer only; `20260109000000_push.sql`) asks `notification_candidates()` who is due: `new_phase` to Seats with Orders to give when a Phase opens (only within its first hour), and `deadline_soon` in the last hour before the Deadline (a quarter of the Phase length if shorter) to Seats that have not submitted. Paused and finished Games are skipped. Each (Phase, Seat, kind) is claimed in `notifications_sent` before sending, so double triggers never double-notify; if every push service answers with a temporary error the claim is released and the next run retries. A 404/410 from a push service deletes that subscription. Woken by a trigger when a Phase opens and a pg_cron job every minute, both via `poke_notifier()`, which posts to the same host as `resolver_url` (so there is no extra production configuration).
+The `send-notifications` Edge Function (secret key on `apikey` only, like `resolve-phases`; `20260109000000_push.sql`) asks `notification_candidates()` who is due: `new_phase` to Seats with Orders to give when a Phase opens (only within its first hour), and `deadline_soon` in the last hour before the Deadline (a quarter of the Phase length if shorter) to Seats that have not submitted. Paused and finished Games are skipped. Each (Phase, Seat, kind) is claimed in `notifications_sent` before sending, so double triggers never double-notify; if every push service answers with a temporary error the claim is released and the next run retries. A 404/410 from a push service deletes that subscription. Woken by a trigger when a Phase opens and a pg_cron job every minute, both via `poke_notifier()`, which posts to the same host as `resolver_url` (so there is no extra production configuration).
 
 Web Push itself (VAPID signature, aes128gcm encryption) is `supabase/functions/_shared/webpush.ts`, plain Web Crypto, tested with `npm test`. The server needs only `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`; it works the public key out of the private one.
 

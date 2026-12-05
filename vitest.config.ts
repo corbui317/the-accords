@@ -6,6 +6,7 @@ export default defineConfig({
       'packages/*/test/**/*.test.ts',
       'supabase/functions/_shared/*.test.ts',
       'apps/web/test/sw.test.ts',
+      'scripts/*.test.mjs',
     ],
   },
 });

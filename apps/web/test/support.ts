@@ -15,28 +15,28 @@ export type TestPlayer = {
 const password = 'test-password-1234';
 
 export function admin(): SupabaseClient {
-  const { url, serviceRoleKey } = localSupabase();
-  return createClient(url, serviceRoleKey, { auth: { persistSession: false } });
+  const { url, secretKey } = localSupabase();
+  return createClient(url, secretKey, { auth: { persistSession: false } });
 }
 
-// A signed-in Player with a client that only has the anon key plus their own session,
+// A signed-in Player with a client that only has the publishable key plus their own session,
 // exactly what the browser has.
 export async function newPlayer(displayName: string): Promise<TestPlayer> {
-  const { url, anonKey } = localSupabase();
+  const { url, publishableKey } = localSupabase();
   const email = `${displayName.toLowerCase()}-${randomUUID()}@example.test`;
   const created = await admin().auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw created.error;
   const id = created.data.user.id;
   await admin().from('profiles').update({ display_name: displayName }).eq('id', id);
-  const client = createClient(url, anonKey, { auth: { persistSession: false } });
+  const client = createClient(url, publishableKey, { auth: { persistSession: false } });
   const signedIn = await client.auth.signInWithPassword({ email, password });
   if (signedIn.error) throw signedIn.error;
   return { id, email, client, service: gameService(client) };
 }
 
 export function anonymousClient(): SupabaseClient {
-  const { url, anonKey } = localSupabase();
-  return createClient(url, anonKey, { auth: { persistSession: false } });
+  const { url, publishableKey } = localSupabase();
+  return createClient(url, publishableKey, { auth: { persistSession: false } });
 }
 
 export async function inviteCode(host: TestPlayer, gameId: string): Promise<string> {
@@ -47,10 +47,10 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
 
 // The server-side resolve entry point, called the way the scheduled job calls it.
 export async function resolveNow(phaseId?: string) {
-  const { url, serviceRoleKey } = localSupabase();
+  const { url, secretKey } = localSupabase();
   const res = await fetch(`${url}/functions/v1/resolve-phases`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
     body: JSON.stringify(phaseId ? { phase_id: phaseId } : {}),
   });
   expect(res.status).toBe(200);
@@ -89,8 +89,8 @@ export function sessionToken(userId: string, methods: string[], aal: 'aal1' | 'a
 
 // A client signed in the way `methods` says, without going through Auth (see sessionToken).
 export function clientWithSession(token: string): SupabaseClient {
-  const { url, anonKey } = localSupabase();
-  return createClient(url, anonKey, {
+  const { url, publishableKey } = localSupabase();
+  return createClient(url, publishableKey, {
     auth: { persistSession: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
@@ -98,13 +98,13 @@ export function clientWithSession(token: string): SupabaseClient {
 
 // A Player who signed in with an email link (no password, no second factor yet).
 export async function emailLinkPlayer(displayName: string) {
-  const { url, anonKey } = localSupabase();
+  const { url, publishableKey } = localSupabase();
   const email = `${displayName.toLowerCase()}-${randomUUID()}@example.test`;
   const created = await admin().auth.admin.createUser({ email, email_confirm: true });
   if (created.error) throw created.error;
   const id = created.data.user.id;
   await admin().from('profiles').update({ display_name: displayName }).eq('id', id);
-  return { id, email, signIn: () => emailLinkClient(email), url, anonKey };
+  return { id, email, signIn: () => emailLinkClient(email), url, publishableKey };
 }
 
 // Signs in with a freshly generated email link, as clicking the link in an email does.
@@ -122,10 +122,10 @@ export async function emailLinkClient(email: string): Promise<SupabaseClient> {
 
 // Asks the notification sender to send what is due, the way the scheduled job does.
 export async function notifyNow() {
-  const { url, serviceRoleKey } = localSupabase();
+  const { url, secretKey } = localSupabase();
   const res = await fetch(`${url}/functions/v1/send-notifications`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
     body: '{}',
   });
   expect(res.status).toBe(200);

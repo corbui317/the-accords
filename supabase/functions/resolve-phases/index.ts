@@ -1,6 +1,6 @@
 // Resolves Phases with the rules engine. Body: {} to look at every Phase that might be ready
 // (what the scheduled job sends), or { phase_id } for one Phase. Only the server calls this:
-// the request must carry the service role key.
+// the request must carry our secret key on the `apikey` header.
 //
 // A Phase is resolved when its Deadline has passed, or when every Seat that has something to
 // order has submitted (also when no Seat with a Player has anything to order). Games that are paused or not in play are left alone. Seats with no Orders
@@ -8,10 +8,12 @@
 // The resolve_phase database function stores the outcome and is idempotent, so two callers
 // racing on one Phase resolve it once.
 import { adjudicate, maps, pendingNations } from '../_shared/rules.js';
+import { fromScheduler, serverKey } from '../_shared/keys.ts';
 
 const url = Deno.env.get('SUPABASE_URL') as string;
-const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') as string;
-const asService = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+const serviceKey = serverKey(Deno.env.toObject());
+// Secret keys are not JWTs: they go on `apikey` only, never as a bearer token.
+const asService = { apikey: serviceKey };
 
 type Seat = { id: string; nation: string; user_id: string | null };
 type OrderRow = { seat_id: string; orders: unknown[]; submitted: boolean; updated_at: string };
@@ -114,8 +116,7 @@ async function resolvePhase(phaseId: string): Promise<Outcome> {
 
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return Response.json({ error: 'Use POST' }, { status: 405 });
-  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '');
-  if (!serviceKey || token !== serviceKey)
+  if (!fromScheduler(req, Deno.env.toObject()))
     return Response.json({ error: 'Not allowed' }, { status: 401 });
 
   const body = (await req.json().catch(() => ({}))) as { phase_id?: string };
