@@ -111,5 +111,5 @@ Nation comes from the Unit standing on the Province unless given before a colon)
 
 ## Tests
 
-The DATC cases are restated in `test/datc/` in our own words and Province ids, each test named
+The DATC cases are restated in `packages/maps/test/rules/datc/` in our own words and Province ids, each test named
 with its DATC number. Run everything from the repository root with `npm test`.
