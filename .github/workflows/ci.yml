@@ -44,6 +44,3 @@ jobs:
           name: e2e-results
           path: apps/web/test-results
           retention-days: 7
-      - if: failure()
-        run: |
-          for f in $(find apps/web/test-results -name '*.png'); do echo "PNG-BEGIN $f"; base64 -w0 $f; echo; echo PNG-END; done

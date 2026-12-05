@@ -54,6 +54,12 @@ test('the Game screen draws the starting position with Nation colours from the M
     // Map with tabs: the Map first, the Game panel behind a tab.
     await expect(page.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('list', { name: 'Seats' })).toBeHidden();
+    // The page must fit the phone's width. If anything pokes out (the header did in CI, where the
+    // fonts are wider), a mobile browser zooms the whole page out to fit it, which shifts the Map
+    // in the screenshot below and made it differ by about 5%.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   } else {
     // Map with a side panel: both at once, no tabs.
     await expect(page.getByRole('tablist')).toBeHidden();
@@ -64,8 +70,6 @@ test('the Game screen draws the starting position with Nation colours from the M
     );
   }
 
-  console.log('OVF', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > 412.5 && !e.closest('svg')).slice(0, 12).map((e) => [e.tagName, e.className && String(e.className), Math.round(e.getBoundingClientRect().right), (e.textContent ?? '').slice(0, 40)]))));
-  console.log('DBG', info.project.name, JSON.stringify(await page.evaluate(() => { const s = document.querySelector('.board-scroll') as HTMLElement; const b = document.querySelector('.board') as HTMLElement; return { st: s.scrollTop, sl: s.scrollLeft, sh: s.scrollHeight, ch: s.clientHeight, cw: s.clientWidth, sw: s.scrollWidth, y: window.scrollY, bt: b.getBoundingClientRect().top, bh: b.getBoundingClientRect().height, iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, vv: [visualViewport?.offsetTop, visualViewport?.height] }; })));
   // Labels are hidden (see support/screenshot.css): fonts render differently between machines.
   await expect(page.locator('.board')).toHaveScreenshot('starting-position.png', {
     maxDiffPixelRatio: 0.03,
