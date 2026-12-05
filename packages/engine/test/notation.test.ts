@@ -25,6 +25,16 @@ describe('Order notation', () => {
     expect(formatOrder(parseOrder(text, 'france'))).toBe(text);
   });
 
+  it('reads Province and coast ids in any case as lowercase', () => {
+    expect(parseOrder('A Par - Bur', 'france')).toEqual({
+      kind: 'move',
+      nation: 'france',
+      unit: { type: 'army', province: 'par' },
+      to: 'bur',
+    });
+    expect(formatOrder(parseOrder('F STP/SC - BOT', 'russia'))).toBe('F stp/sc - bot');
+  });
+
   it('reads a support without a trailing H as support to hold', () => {
     expect(parseOrder('A mar S A par', 'france')).toEqual({
       kind: 'support',
