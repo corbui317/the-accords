@@ -1,3 +1,4 @@
+import { disbandFor } from './unit-ref.js';
 import type { MapIndex } from './map-index.js';
 import type {
   Destination,
@@ -83,44 +84,38 @@ export function adjudicateRetreats(
     record: DislodgedUnit;
     order: Order;
     destination?: Destination;
+    invalidRetreat?: boolean;
   }
   const pending: Pending[] = [];
   for (const record of state.dislodged) {
     const orders = given.get(record) ?? [];
-    const options = retreatOptions(ix, record, state.units, state.standoffs);
+    const choices = retreatOptions(ix, record, state.units, state.standoffs);
     if (orders.length > 1) {
       for (const order of orders) reject(order, 'The Unit was given more than one Order');
     }
     const order = orders.length === 1 ? (orders[0] as Order) : undefined;
     if (order === undefined) {
-      pending.push({
-        record,
-        order: {
-          kind: 'disband',
-          nation: record.unit.nation,
-          unit: { type: record.unit.type, province: record.unit.province },
-        },
-      });
+      pending.push({ record, order: disbandFor(record.unit) });
       continue;
     }
     if (order.kind === 'disband') {
       pending.push({ record, order });
       continue;
     }
-    if (order.kind !== 'retreat') continue;
-    const matches = options.filter(
+    if (order.kind !== 'retreat') continue; // narrows the type: only retreats and disbands reach here
+    const matches = choices.filter(
       (o) => o.province === order.to && (order.toCoast === undefined || o.coast === order.toCoast),
     );
     const [only, ...rest] = matches;
     if (only === undefined) {
       reject(order, `The Unit cannot retreat to ${destinationText(ix, order)}`);
-      pending.push({ record, order: disbandFor(record) });
+      pending.push({ record, order: disbandFor(record.unit), invalidRetreat: true });
     } else if (rest.length > 0) {
       reject(
         order,
         `${destinationText(ix, order)} has two coasts the Unit can reach: the Order must name one`,
       );
-      pending.push({ record, order: disbandFor(record) });
+      pending.push({ record, order: disbandFor(record.unit), invalidRetreat: true });
     } else {
       pending.push({ record, order, destination: only });
     }
@@ -132,8 +127,9 @@ export function adjudicateRetreats(
     const implicit = !orders.includes(order);
     const base = implicit ? { implicit: true } : {};
     if (destination === undefined) {
-      const reason =
-        order.kind === 'disband' && !implicit
+      const reason = entry.invalidRetreat
+        ? 'The retreat Order was invalid, so the Unit disbands'
+        : order.kind === 'disband' && !implicit
           ? 'Disbanded as ordered'
           : 'No retreat was ordered: the Unit disbands';
       results.push({ order, outcome: 'disbanded', reason, ...base });
@@ -160,12 +156,4 @@ export function adjudicateRetreats(
     results.push({ order, outcome: 'succeeded' });
   }
   return { results, units };
-}
-
-function disbandFor(record: DislodgedUnit): Order {
-  return {
-    kind: 'disband',
-    nation: record.unit.nation,
-    unit: { type: record.unit.type, province: record.unit.province },
-  };
 }

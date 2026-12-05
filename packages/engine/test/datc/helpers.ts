@@ -6,11 +6,11 @@ import {
   type GameState,
   type Outcome,
 } from '../../src/index.js';
-import { orders, stateFrom, type StateOptions } from '../../src/testing.js';
+import { orders, stateFrom, type StateSetup } from '../../src/testing.js';
 
 /** Plays one Phase on the Europe Map from a text setup and Orders in the short notation. */
-export function play(setup: string, lines: string[], options: StateOptions = {}) {
-  const state = stateFrom(europe, setup, options);
+export function play(units: string, lines: string[], setup: StateSetup = {}) {
+  const state = stateFrom(europe, units, setup);
   return playFrom(state, lines);
 }
 

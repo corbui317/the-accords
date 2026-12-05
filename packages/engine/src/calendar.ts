@@ -1,4 +1,4 @@
-import { countCenters, nationsNeedingAdjustment } from './adjustments.js';
+import { countSupplyCenters, nationsNeedingAdjustment } from './adjustments.js';
 import type { MapIndex } from './map-index.js';
 import type { GameState, NationId, ProvinceId } from './types.js';
 
@@ -6,12 +6,12 @@ const clear = { dislodged: [], standoffs: [] };
 
 /** After Autumn: every Supply Center with a Unit on it belongs to that Unit's Nation. */
 export function updateOwnership(ix: MapIndex, state: GameState): GameState {
-  const centers = { ...state.centers };
+  const supplyCenters = { ...state.supplyCenters };
   for (const unit of state.units) {
     if (ix.province(unit.province)?.supplyCenter)
-      centers[unit.province as ProvinceId] = unit.nation;
+      supplyCenters[unit.province as ProvinceId] = unit.nation;
   }
-  return { ...state, centers };
+  return { ...state, supplyCenters };
 }
 
 /** Marks Nations with no Supply Centers and no Units as out of the Game. */
@@ -21,7 +21,7 @@ export function eliminate(ix: MapIndex, state: GameState): GameState {
     .filter(
       (id) =>
         !state.eliminated.includes(id) &&
-        countCenters(state, id) === 0 &&
+        countSupplyCenters(state, id) === 0 &&
         !state.units.some((u) => u.nation === id),
     );
   return out.length === 0 ? state : { ...state, eliminated: [...state.eliminated, ...out] };
@@ -30,7 +30,7 @@ export function eliminate(ix: MapIndex, state: GameState): GameState {
 /** The Nation holding more than half of the Map's Supply Centers, if any. */
 export function soloWinner(ix: MapIndex, state: GameState): string | undefined {
   const total = ix.map.provinces.filter((p) => p.supplyCenter).length;
-  return ix.map.nations.map((n) => n.id).find((id) => countCenters(state, id) * 2 > total);
+  return ix.map.nations.map((n) => n.id).find((id) => countSupplyCenters(state, id) * 2 > total);
 }
 
 /** The next Phase after an orders Phase has been applied to `state`. */

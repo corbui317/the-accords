@@ -56,7 +56,7 @@ describe('Europe Map', () => {
     const state = initialState(europe);
     expect([state.year, state.season, state.phase]).toEqual([1901, 'spring', 'orders']);
     const owned = (nation: string) =>
-      Object.entries(state.centers)
+      Object.entries(state.supplyCenters)
         .filter(([, owner]) => owner === nation)
         .map(([province]) => province)
         .sort();
@@ -67,6 +67,6 @@ describe('Europe Map', () => {
     expect(owned('austria')).toEqual(['bud', 'tri', 'vie']);
     expect(owned('russia')).toEqual(['mos', 'sev', 'stp', 'war']);
     expect(owned('turkey')).toEqual(['ank', 'con', 'smy']);
-    expect(Object.keys(state.centers)).toHaveLength(22);
+    expect(Object.keys(state.supplyCenters)).toHaveLength(22);
   });
 });

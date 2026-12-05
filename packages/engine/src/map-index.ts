@@ -75,7 +75,7 @@ export class MapIndex {
       .filter((id) => this.isSea(id));
   }
 
-  homeCenters(nation: NationId): ProvinceId[] {
+  homeSupplyCenters(nation: NationId): ProvinceId[] {
     return this.map.provinces.filter((p) => p.supplyCenter && p.home === nation).map((p) => p.id);
   }
 }

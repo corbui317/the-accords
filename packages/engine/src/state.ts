@@ -3,9 +3,11 @@ import type { GameState, MapData, NationId, Unit } from './types.js';
 export const FIRST_YEAR = 1901;
 
 export function initialState(map: MapData): GameState {
-  const centers: Record<string, NationId> = {};
+  const supplyCenters: Record<string, NationId> = {};
   for (const province of map.provinces) {
-    if (province.supplyCenter && province.home !== undefined) centers[province.id] = province.home;
+    if (province.supplyCenter && province.home !== undefined) {
+      supplyCenters[province.id] = province.home;
+    }
   }
   const units: Unit[] = map.startingUnits.map((start) => {
     const unit: Unit = { nation: start.nation, type: start.type, province: start.province };
@@ -17,7 +19,7 @@ export function initialState(map: MapData): GameState {
     season: 'spring',
     phase: 'orders',
     units,
-    centers,
+    supplyCenters,
     dislodged: [],
     standoffs: [],
     eliminated: [],

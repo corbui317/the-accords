@@ -2,13 +2,8 @@ import { indexOf, type MapIndex } from './map-index.js';
 import { canReach, checkOrder, seaRouteExists } from './order-check.js';
 import { balances, legalBuildOrders } from './adjustments.js';
 import { retreatOptions } from './retreats.js';
-import type { GameState, MapData, Order, ProvinceId, Unit, UnitRef } from './types.js';
-
-function refOf(unit: Unit): UnitRef {
-  const ref: UnitRef = { type: unit.type, province: unit.province };
-  if (unit.coast !== undefined) ref.coast = unit.coast;
-  return ref;
-}
+import { refOf } from './unit-ref.js';
+import type { GameState, MapData, Order, ProvinceId, Unit } from './types.js';
 
 /** The Provinces a Unit could move into by itself (without a Convoy). */
 function directDestinations(ix: MapIndex, unit: Unit): ProvinceId[] {

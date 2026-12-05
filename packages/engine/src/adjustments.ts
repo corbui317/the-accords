@@ -1,30 +1,24 @@
 import type { MapIndex } from './map-index.js';
 import { name } from './order-check.js';
-import type {
-  Coast,
-  GameState,
-  NationId,
-  Order,
-  OrderResult,
-  ProvinceId,
-  Unit,
-  UnitRef,
-} from './types.js';
+import type { Coast, GameState, NationId, Order, OrderResult, ProvinceId, Unit } from './types.js';
+import { disbandFor } from './unit-ref.js';
 
-export function countCenters(state: GameState, nation: NationId): number {
-  return Object.values(state.centers).filter((owner) => owner === nation).length;
+export function countSupplyCenters(state: GameState, nation: NationId): number {
+  return Object.values(state.supplyCenters).filter((owner) => owner === nation).length;
 }
 
 /** Supply Centers a Nation owns, that are its homes, and that have no Unit on them. */
 export function buildSites(ix: MapIndex, state: GameState, nation: NationId): ProvinceId[] {
   return ix
-    .homeCenters(nation)
-    .filter((id) => state.centers[id] === nation && !state.units.some((u) => u.province === id));
+    .homeSupplyCenters(nation)
+    .filter(
+      (id) => state.supplyCenters[id] === nation && !state.units.some((u) => u.province === id),
+    );
 }
 
 export interface Balance {
   nation: NationId;
-  centers: number;
+  supplyCenters: number;
   units: number;
   /** Positive: may build this many. Negative: must disband this many. */
   delta: number;
@@ -35,9 +29,9 @@ export function balances(ix: MapIndex, state: GameState): Balance[] {
   return ix.map.nations
     .filter((n) => !state.eliminated.includes(n.id))
     .map((n) => {
-      const centers = countCenters(state, n.id);
+      const supplyCenters = countSupplyCenters(state, n.id);
       const units = state.units.filter((u) => u.nation === n.id).length;
-      return { nation: n.id, centers, units, delta: centers - units };
+      return { nation: n.id, supplyCenters, units, delta: supplyCenters - units };
     });
 }
 
@@ -56,7 +50,7 @@ export function nationsNeedingAdjustment(ix: MapIndex, state: GameState): Nation
 
 /** Moves from the nearest home Supply Center, by the paths this kind of Unit can take. */
 function distanceFromHome(ix: MapIndex, unit: Unit): number {
-  const homes = new Set(ix.homeCenters(unit.nation));
+  const homes = new Set(ix.homeSupplyCenters(unit.nation));
   const seen = new Set<ProvinceId>([unit.province]);
   let frontier: ProvinceId[] = [unit.province];
   for (let distance = 0; frontier.length > 0; distance++) {
@@ -91,12 +85,6 @@ export function disbandOrder(ix: MapIndex, units: Unit[]): Unit[] {
     return name(ix, a.unit.province).localeCompare(name(ix, b.unit.province), 'en');
   });
   return keyed.map((k) => k.unit);
-}
-
-function refOf(unit: Unit): UnitRef {
-  const ref: UnitRef = { type: unit.type, province: unit.province };
-  if (unit.coast !== undefined) ref.coast = unit.coast;
-  return ref;
 }
 
 /** The Orders that would be legal builds for a Nation (none in Civil Disorder). */
@@ -176,7 +164,7 @@ export function adjudicateAdjustments(
         else if (delta <= 0) reject(`${nation} has no Supply Center to spare, so it cannot build`);
         else if (!province.supplyCenter || province.home !== nation) {
           reject(`${province.name} is not a home Supply Center of ${nation}`);
-        } else if (state.centers[id] !== nation) {
+        } else if (state.supplyCenters[id] !== nation) {
           reject(`${nation} does not own ${province.name} now`);
         } else if (!sites.includes(id)) {
           reject(`${province.name} is occupied`);
@@ -214,7 +202,7 @@ export function adjudicateAdjustments(
       for (const unit of chosen) {
         disbanded.push(unit);
         results.push({
-          order: { kind: 'disband', nation, unit: refOf(unit) },
+          order: disbandFor(unit),
           outcome: 'succeeded',
           reason: `${nation} chose no Unit to disband: this one is farthest from home`,
           implicit: true,

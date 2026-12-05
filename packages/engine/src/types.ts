@@ -49,7 +49,7 @@ export interface MapData {
   art?: string;
 }
 
-/** A Unit on the board. */
+/** A Unit standing in a Province. */
 export interface Unit {
   nation: NationId;
   type: UnitType;
@@ -76,7 +76,7 @@ export interface GameState {
   phase: PhaseKind;
   units: Unit[];
   /** Owner of each owned Supply Center. Neutral Supply Centers are absent. */
-  centers: Record<ProvinceId, NationId>;
+  supplyCenters: Record<ProvinceId, NationId>;
   /** Units waiting to retreat (retreat Phase only). */
   dislodged: DislodgedUnit[];
   /** Provinces left empty by a standoff in the last orders Phase. */

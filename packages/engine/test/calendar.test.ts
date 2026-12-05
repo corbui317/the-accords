@@ -43,7 +43,7 @@ describe('The calendar', () => {
   it('skips the Winter adjustments when every Nation has as many Units as Supply Centers', () => {
     const r = play('france: A par, A mar, F bre', [], {
       season: 'autumn',
-      centers: 'france: par, mar, bre',
+      supplyCenters: 'france: par, mar, bre',
     });
     expect(phaseOf(r.nextState)).toBe('1902 spring orders');
   });
@@ -52,16 +52,16 @@ describe('The calendar', () => {
     // France owns an extra center but has no empty home Supply Center to build on.
     const r = play('france: A par, A mar, F bre, A spa', [], {
       season: 'autumn',
-      centers: 'france: par, mar, bre, por',
+      supplyCenters: 'france: par, mar, bre, por',
     });
-    expect(r.nextState.centers['spa']).toBe('france');
+    expect(r.nextState.supplyCenters['spa']).toBe('france');
     expect(phaseOf(r.nextState)).toBe('1902 spring orders');
   });
 
   it('keeps the Winter adjustments when a Nation can build', () => {
     const r = play('france: A par, A mar, A spa', [], {
       season: 'autumn',
-      centers: 'france: par, mar, bre',
+      supplyCenters: 'france: par, mar, bre',
     });
     expect(phaseOf(r.nextState)).toBe('1901 winter adjustments');
   });
@@ -69,7 +69,7 @@ describe('The calendar', () => {
   it('keeps the Winter adjustments when a Nation has to disband', () => {
     const r = play('france: A par, A mar, F bre, A bur', ['A bur H'], {
       season: 'autumn',
-      centers: 'france: par, mar, bre',
+      supplyCenters: 'france: par, mar, bre',
     });
     expect(phaseOf(r.nextState)).toBe('1901 winter adjustments');
   });
@@ -91,25 +91,34 @@ const GERMAN_HALF =
 
 describe('Solo Victory', () => {
   it('is not declared at exactly half of the Supply Centers', () => {
-    const r = play('germany: A sil', [], { season: 'autumn', centers: GERMAN_HALF });
+    const r = play('germany: A sil', [], { season: 'autumn', supplyCenters: GERMAN_HALF });
     expect(r.nextState.finished).toBe(false);
     expect(r.nextState.winner).toBeUndefined();
   });
 
   it('is declared as soon as a Nation holds more than half after Autumn', () => {
-    const r = play('germany: A tyl', ['A tyl - tri'], { season: 'autumn', centers: GERMAN_HALF });
-    expect(r.nextState.centers['tri']).toBe('germany');
+    const r = play('germany: A tyl', ['A tyl - tri'], {
+      season: 'autumn',
+      supplyCenters: GERMAN_HALF,
+    });
+    expect(r.nextState.supplyCenters['tri']).toBe('germany');
     expect(r.nextState.finished).toBe(true);
     expect(r.nextState.winner).toBe('germany');
   });
 
   it('is not declared after Spring orders, whatever the units stand on', () => {
-    const r = play('germany: A tyl', ['A tyl - tri'], { season: 'spring', centers: GERMAN_HALF });
+    const r = play('germany: A tyl', ['A tyl - tri'], {
+      season: 'spring',
+      supplyCenters: GERMAN_HALF,
+    });
     expect(r.nextState.finished).toBe(false);
   });
 
   it('is reached by a scripted Game and then stops the Game', () => {
-    let state = stateFrom(europe, 'germany: A tyl, A sil', { year: 1905, centers: GERMAN_HALF });
+    let state = stateFrom(europe, 'germany: A tyl, A sil', {
+      year: 1905,
+      supplyCenters: GERMAN_HALF,
+    });
     state = adjudicate(europe, state, orders(state, 'A tyl - tri')).nextState;
     expect(state.finished).toBe(false);
     expect(phaseOf(state)).toBe('1905 autumn orders');
@@ -120,7 +129,10 @@ describe('Solo Victory', () => {
   });
 
   it('survives a round trip through JSON', () => {
-    const r = play('germany: A tyl', ['A tyl - tri'], { season: 'autumn', centers: GERMAN_HALF });
+    const r = play('germany: A tyl', ['A tyl - tri'], {
+      season: 'autumn',
+      supplyCenters: GERMAN_HALF,
+    });
     expect(JSON.parse(JSON.stringify(r.nextState))).toEqual(r.nextState);
   });
 });
@@ -132,20 +144,20 @@ describe('Eliminated Nations', () => {
   it('are removed when they have no Supply Centers and no Units', () => {
     const state = stateFrom(europe, setup, {
       season: 'autumn',
-      centers: 'turkey: ank; russia: sev',
+      supplyCenters: 'turkey: ank; russia: sev',
     });
     const r = playFrom(state, lines);
     expect(r.nextState.phase).toBe('retreats');
     const done = playFrom(r.nextState, []);
     expect(done.nextState.eliminated).toContain('turkey');
     expect(done.nextState.eliminated).not.toContain('russia');
-    expect(done.nextState.centers['ank']).toBe('russia');
+    expect(done.nextState.supplyCenters['ank']).toBe('russia');
   });
 
   it('stay in the Game while they still have Units, even with no Supply Centers', () => {
     const state = stateFrom(europe, 'russia: A arm, F bla; turkey: A ank, F aeg', {
       season: 'autumn',
-      centers: 'turkey: ank; russia: sev',
+      supplyCenters: 'turkey: ank; russia: sev',
     });
     const r = playFrom(state, lines);
     const done = playFrom(r.nextState, []);
@@ -156,7 +168,7 @@ describe('Eliminated Nations', () => {
   it('stop appearing in later Phases', () => {
     const state = stateFrom(europe, setup, {
       season: 'autumn',
-      centers: 'turkey: ank; russia: sev',
+      supplyCenters: 'turkey: ank; russia: sev',
     });
     const next = playFrom(playFrom(state, lines).nextState, []).nextState;
     expect(next.eliminated).toContain('turkey');
@@ -186,7 +198,7 @@ describe('Nations with something to submit', () => {
     const state = stateFrom(europe, 'france: A par, A mar, F bre, A bur; germany: A mun', {
       season: 'winter',
       phase: 'adjustments',
-      centers: 'france: par, mar, bre; germany: ber, mun, kie',
+      supplyCenters: 'france: par, mar, bre; germany: ber, mun, kie',
     });
     expect(pendingNations(europe, state)).toEqual(['france', 'germany']);
   });

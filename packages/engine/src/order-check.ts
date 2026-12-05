@@ -58,7 +58,7 @@ export function seaRouteExists(
   return false;
 }
 
-/** Checks one Order of the orders Phase against the board. Impossible Orders get a reason. */
+/** Checks one Order of the orders Phase against the state. Impossible Orders get a reason. */
 export function checkOrder(ix: MapIndex, state: GameState, unit: Unit, order: Order): CheckResult {
   switch (order.kind) {
     case 'hold':
@@ -117,16 +117,16 @@ function checkMove(
   }
   const coasts = ix.coasts(to);
   if (coasts.length === 0) return { ok: { kind: 'move', to } };
-  const options = reachable.map((d) => d.coast).filter((c): c is Coast => c !== undefined);
+  const coastChoices = reachable.map((d) => d.coast).filter((c): c is Coast => c !== undefined);
   if (order.toCoast !== undefined) {
-    if (!options.includes(order.toCoast)) {
+    if (!coastChoices.includes(order.toCoast)) {
       return {
         reason: `A Fleet in ${name(ix, unit.province)}${coastText(unit.coast)} cannot reach the ${order.toCoast} coast of ${destination.name}`,
       };
     }
     return { ok: { kind: 'move', to, toCoast: order.toCoast } };
   }
-  const [only, ...others] = options;
+  const [only, ...others] = coastChoices;
   if (only !== undefined && others.length === 0) return { ok: { kind: 'move', to, toCoast: only } };
   return {
     reason: `${destination.name} has two coasts the Fleet can reach: the Order must name one`,

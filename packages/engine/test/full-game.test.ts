@@ -7,14 +7,14 @@ import { orders } from '../src/testing.js';
 class ScriptedGame {
   state: GameState = initialState(europe);
 
-  step(expected: string, ...lines: string[]): void {
+  phase(expected: string, ...lines: string[]): void {
     const now = `${this.state.year} ${this.state.season} ${this.state.phase}`;
     expect(now).toBe(expected);
     this.state = adjudicate(europe, this.state, orders(this.state, ...lines)).nextState;
   }
 
-  /** The board as sorted text such as "france: A bur, F mao". */
-  board(): string[] {
+  /** The Units of each Nation as sorted text such as "france: A bur, F mao". */
+  positions(): string[] {
     return europe.nations
       .map((n) => {
         const units = this.state.units
@@ -28,8 +28,8 @@ class ScriptedGame {
       .filter((line) => !line.endsWith(': '));
   }
 
-  centers(nation: string): string[] {
-    return Object.entries(this.state.centers)
+  supplyCenters(nation: string): string[] {
+    return Object.entries(this.state.supplyCenters)
       .filter(([, owner]) => owner === nation)
       .map(([province]) => province)
       .sort();
@@ -41,7 +41,7 @@ describe('A scripted Game on the Europe Map', () => {
     const game = new ScriptedGame();
 
     // 1901. Austria and Russia bounce in Galicia; Russia and Turkey bounce in the Black Sea.
-    game.step(
+    game.phase(
       '1901 spring orders',
       'F lon - nth',
       'F edi - nwg',
@@ -66,7 +66,7 @@ describe('A scripted Game on the Europe Map', () => {
       'A con - bul',
       'A smy - con',
     );
-    expect(game.board()).toEqual([
+    expect(game.positions()).toEqual([
       'england: A yor, F nth, F nwg',
       'france: A bur, A spa, F mao',
       'germany: A kie, A ruh, F den',
@@ -76,7 +76,7 @@ describe('A scripted Game on the Europe Map', () => {
       'turkey: A bul, A con, F ank',
     ]);
 
-    game.step(
+    game.phase(
       '1901 autumn orders',
       'F nth C A yor - nwy',
       'A yor - nwy',
@@ -93,16 +93,16 @@ describe('A scripted Game on the Europe Map', () => {
       'A ukr - rum',
     );
     expect(game.state).toMatchObject({ year: 1901, season: 'winter', phase: 'adjustments' });
-    expect(game.centers('england')).toEqual(['edi', 'lon', 'lvp', 'nwy']);
-    expect(game.centers('france')).toEqual(['bre', 'par', 'por', 'spa']);
-    expect(game.centers('germany')).toEqual(['ber', 'den', 'hol', 'kie', 'mun']);
-    expect(game.centers('italy')).toEqual(['mar', 'nap', 'rom', 'tun', 'ven']);
-    expect(game.centers('austria')).toEqual(['bud', 'gre', 'ser', 'tri', 'vie']);
-    expect(game.centers('russia')).toEqual(['mos', 'rum', 'sev', 'stp', 'swe', 'war']);
-    expect(game.centers('turkey')).toEqual(['ank', 'bul', 'con', 'smy']);
+    expect(game.supplyCenters('england')).toEqual(['edi', 'lon', 'lvp', 'nwy']);
+    expect(game.supplyCenters('france')).toEqual(['bre', 'par', 'por', 'spa']);
+    expect(game.supplyCenters('germany')).toEqual(['ber', 'den', 'hol', 'kie', 'mun']);
+    expect(game.supplyCenters('italy')).toEqual(['mar', 'nap', 'rom', 'tun', 'ven']);
+    expect(game.supplyCenters('austria')).toEqual(['bud', 'gre', 'ser', 'tri', 'vie']);
+    expect(game.supplyCenters('russia')).toEqual(['mos', 'rum', 'sev', 'stp', 'swe', 'war']);
+    expect(game.supplyCenters('turkey')).toEqual(['ank', 'bul', 'con', 'smy']);
 
     // Winter 1901: every Nation with a spare center builds on an empty home.
-    game.step(
+    game.phase(
       '1901 winter adjustments',
       'england: build F lon',
       'france: build A par',
@@ -116,7 +116,7 @@ describe('A scripted Game on the Europe Map', () => {
       'russia: build F stp/sc',
       'turkey: build A smy',
     );
-    expect(game.board()).toEqual([
+    expect(game.positions()).toEqual([
       'england: A nwy, F lon, F nth, F nwg',
       'france: A bur, A par, A spa, F por',
       'germany: A ber, A hol, A mun, A ruh, F den',
@@ -128,22 +128,22 @@ describe('A scripted Game on the Europe Map', () => {
     expect(game.state).toMatchObject({ year: 1902, season: 'spring', phase: 'orders' });
 
     // 1902. France drives Italy out of Marseilles with Support; Germany walks into Belgium.
-    game.step('1902 spring orders', 'A bur - mar', 'A spa S A bur - mar', 'A ruh - bel');
+    game.phase('1902 spring orders', 'A bur - mar', 'A spa S A bur - mar', 'A ruh - bel');
     expect(game.state).toMatchObject({ year: 1902, season: 'spring', phase: 'retreats' });
     expect(game.state.dislodged).toEqual([
       { unit: { nation: 'italy', type: 'army', province: 'mar' }, from: 'bur' },
     ]);
-    game.step('1902 spring retreats', 'A mar R pie');
-    game.step('1902 autumn orders');
+    game.phase('1902 spring retreats', 'A mar R pie');
+    game.phase('1902 autumn orders');
     expect(game.state).toMatchObject({ year: 1902, season: 'winter', phase: 'adjustments' });
-    expect(game.centers('france')).toEqual(['bre', 'mar', 'par', 'por', 'spa']);
-    expect(game.centers('germany')).toEqual(['bel', 'ber', 'den', 'hol', 'kie', 'mun']);
-    expect(game.centers('italy')).toEqual(['nap', 'rom', 'tun', 'ven']);
+    expect(game.supplyCenters('france')).toEqual(['bre', 'mar', 'par', 'por', 'spa']);
+    expect(game.supplyCenters('germany')).toEqual(['bel', 'ber', 'den', 'hol', 'kie', 'mun']);
+    expect(game.supplyCenters('italy')).toEqual(['nap', 'rom', 'tun', 'ven']);
 
     // Winter 1902: France and Germany build; Italy has one Unit too many and gives no choice,
     // so the Fleet in Tunis, farthest from home, is disbanded.
-    game.step('1902 winter adjustments', 'france: build F bre', 'germany: build F kie');
-    expect(game.board()).toEqual([
+    game.phase('1902 winter adjustments', 'france: build F bre', 'germany: build F kie');
+    expect(game.positions()).toEqual([
       'england: A nwy, F lon, F nth, F nwg',
       'france: A mar, A par, A spa, F bre, F por',
       'germany: A bel, A ber, A hol, A mun, F den, F kie',
@@ -155,10 +155,10 @@ describe('A scripted Game on the Europe Map', () => {
 
     // 1903. Italy's attack on Marseilles bounces off a supported Hold; no Nation has a build or
     // a disband, so Winter is skipped altogether.
-    game.step('1903 spring orders', 'A pie - mar', 'A spa S A mar');
-    game.step('1903 autumn orders');
+    game.phase('1903 spring orders', 'A pie - mar', 'A spa S A mar');
+    game.phase('1903 autumn orders');
     expect(game.state).toMatchObject({ year: 1904, season: 'spring', phase: 'orders' });
-    expect(game.board()).toEqual([
+    expect(game.positions()).toEqual([
       'england: A nwy, F lon, F nth, F nwg',
       'france: A mar, A par, A spa, F bre, F por',
       'germany: A bel, A ber, A hol, A mun, F den, F kie',

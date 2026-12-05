@@ -2,12 +2,12 @@ import { parseOrder } from './notation.js';
 import { initialState } from './state.js';
 import type { DislodgedUnit, GameState, MapData, Order, Unit } from './types.js';
 
-export interface StateOptions {
+export interface StateSetup {
   year?: number;
   season?: GameState['season'];
   phase?: GameState['phase'];
   /** Supply Center owners as text, for example "england: lon, lvp; france: par". */
-  centers?: string;
+  supplyCenters?: string;
   civilDisorder?: string[];
   /**
    * Units waiting to retreat, as text: "austria: A tri from ven, F adr from apu convoy". They
@@ -39,9 +39,9 @@ function items(text: string): string[] {
 
 /**
  * Builds a state from text such as "england: F lon, A lvp; france: F bre". Supply Center
- * owners start as each Map's home owners unless `centers` says otherwise.
+ * owners start as each Map's home owners unless `supplyCenters` says otherwise.
  */
-export function stateFrom(map: MapData, text: string, options: StateOptions = {}): GameState {
+export function stateFrom(map: MapData, text: string, setup: StateSetup = {}): GameState {
   const state = initialState(map);
   const units: Unit[] = [];
   for (const [nation, list] of sections(text)) {
@@ -53,14 +53,14 @@ export function stateFrom(map: MapData, text: string, options: StateOptions = {}
     }
   }
   const next: GameState = { ...state, units };
-  if (options.year !== undefined) next.year = options.year;
-  if (options.season !== undefined) next.season = options.season;
-  if (options.phase !== undefined) next.phase = options.phase;
-  if (options.civilDisorder !== undefined) next.civilDisorder = options.civilDisorder;
-  if (options.standoffs !== undefined) next.standoffs = options.standoffs;
-  if (options.dislodged !== undefined) {
+  if (setup.year !== undefined) next.year = setup.year;
+  if (setup.season !== undefined) next.season = setup.season;
+  if (setup.phase !== undefined) next.phase = setup.phase;
+  if (setup.civilDisorder !== undefined) next.civilDisorder = setup.civilDisorder;
+  if (setup.standoffs !== undefined) next.standoffs = setup.standoffs;
+  if (setup.dislodged !== undefined) {
     next.dislodged = [];
-    for (const [nation, list] of sections(options.dislodged)) {
+    for (const [nation, list] of sections(setup.dislodged)) {
       for (const item of items(list)) {
         const match = /^(.*?)\s+from\s+([a-z0-9_]+)(\s+convoy)?$/i.exec(item);
         if (!match) throw new Error(`Expected "A prov from prov" but got "${item}"`);
@@ -73,10 +73,10 @@ export function stateFrom(map: MapData, text: string, options: StateOptions = {}
       }
     }
   }
-  if (options.centers !== undefined) {
-    next.centers = {};
-    for (const [nation, list] of sections(options.centers)) {
-      for (const province of items(list)) next.centers[province] = nation;
+  if (setup.supplyCenters !== undefined) {
+    next.supplyCenters = {};
+    for (const [nation, list] of sections(setup.supplyCenters)) {
+      for (const province of items(list)) next.supplyCenters[province] = nation;
     }
   }
   return next;

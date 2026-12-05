@@ -12,7 +12,7 @@ describe('Tracer bullet on the tiny Map', () => {
       { nation: 'red', type: 'army', province: 'hom' },
       { nation: 'blue', type: 'army', province: 'far' },
     ]);
-    expect(state.centers).toEqual({ hom: 'red', far: 'blue' });
+    expect(state.supplyCenters).toEqual({ hom: 'red', far: 'blue' });
   });
 
   it('keeps a Unit in place when it holds', () => {

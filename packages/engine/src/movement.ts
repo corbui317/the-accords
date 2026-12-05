@@ -13,6 +13,7 @@ import type {
   Unit,
 } from './types.js';
 import { retreatOptions } from './retreats.js';
+import { holdFor } from './unit-ref.js';
 
 export interface MovementOutcome {
   results: OrderResult[];
@@ -24,10 +25,6 @@ export interface MovementOutcome {
 
 function unitAt(state: GameState, province: ProvinceId): Unit | undefined {
   return state.units.find((u) => u.province === province);
-}
-
-function holdFor(unit: Unit): Order {
-  return { kind: 'hold', nation: unit.nation, unit: { type: unit.type, province: unit.province } };
 }
 
 /** Pairs every Unit with exactly one Entry, setting aside Orders that cannot apply. */

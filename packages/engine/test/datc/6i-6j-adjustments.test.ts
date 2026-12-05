@@ -4,17 +4,22 @@ import { adjudicate, formatOrder, legalBuilds, legalOrders } from '../../src/ind
 import { stateFrom } from '../../src/testing.js';
 import { playFrom } from './helpers.js';
 
-function winter(setup: string, centers: string, civilDisorder: string[] = []) {
+function winter(setup: string, supplyCenters: string, civilDisorder: string[] = []) {
   return stateFrom(europe, setup, {
     season: 'winter',
     phase: 'adjustments',
-    centers,
+    supplyCenters,
     civilDisorder,
   });
 }
 
-function adjust(setup: string, centers: string, lines: string[], civilDisorder: string[] = []) {
-  return playFrom(winter(setup, centers, civilDisorder), lines);
+function adjust(
+  setup: string,
+  supplyCenters: string,
+  lines: string[],
+  civilDisorder: string[] = [],
+) {
+  return playFrom(winter(setup, supplyCenters, civilDisorder), lines);
 }
 
 function provinces(r: ReturnType<typeof adjust>): string[] {
