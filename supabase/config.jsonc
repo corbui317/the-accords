@@ -465,6 +465,7 @@
   // The Edge Function that saves Orders checks the caller's token itself.
   "functions": {
     "save-orders": { "verify_jwt": false },
+    "resolve-phases": { "verify_jwt": false },
   },
 
   "edge_runtime": {

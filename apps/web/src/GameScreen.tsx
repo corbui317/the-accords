@@ -4,6 +4,8 @@ import type { GameState, Order } from '@accords/engine';
 import type { GameRow, MemberRow, OrdersRow, PhaseRow, SeatRow, Submission } from './game-service';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
+import { Countdown } from './Countdown';
+import { supabase } from './supabase';
 import { Link } from './Link';
 import { useOrderEntry } from './OrderPanel';
 
@@ -47,6 +49,30 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
   }, [load]);
+
+  // Live updates: a new Phase (or any change to the Game) reloads the screen. The slow refresh
+  // also picks up who has submitted, which Realtime cannot show without revealing Orders.
+  useEffect(() => {
+    const refresh = () => void load().catch((e: Error) => setError(e.message));
+    const channel = supabase
+      .channel(`game-${id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'games', filter: `id=eq.${id}` },
+        refresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'phases', filter: `game_id=eq.${id}` },
+        refresh,
+      )
+      .subscribe();
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      clearInterval(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [id, load]);
 
   async function act(fn: () => Promise<unknown>) {
     setError('');
@@ -191,10 +217,17 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             data-active={tab === 'game'}
           >
             {phase && (
-              <p>
-                {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind} Phase.
-                Deadline {new Date(phase.deadline).toLocaleString()}.
-              </p>
+              <>
+                <p>
+                  {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind}{' '}
+                  Phase.
+                </p>
+                {game.status === 'active' && !game.paused && (
+                  <Countdown deadline={phase.deadline} />
+                )}
+                {game.paused && <p>The Game is paused.</p>}
+                {game.status === 'finished' && <p>The Game is over.</p>}
+              </>
             )}
 
             <h2>Nations</h2>

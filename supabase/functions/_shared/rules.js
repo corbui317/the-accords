@@ -1454,6 +1454,20 @@ function refOf(unit) {
 	if (unit.coast !== void 0) ref.coast = unit.coast;
 	return ref;
 }
+function holdFor(unit) {
+	return {
+		kind: "hold",
+		nation: unit.nation,
+		unit: refOf(unit)
+	};
+}
+function disbandFor(unit) {
+	return {
+		kind: "disband",
+		nation: unit.nation,
+		unit: refOf(unit)
+	};
+}
 
 // packages/engine/src/adjustments.ts
 function countSupplyCenters(state, nation) {
@@ -1475,6 +1489,58 @@ function balances(ix, state) {
 			delta: supplyCenters - units
 		};
 	});
+}
+/** Whether a Nation has anything to do in a Winter adjustment Phase. */
+function needsAdjustment(ix, state, balance) {
+	if (balance.delta < 0) return true;
+	if (balance.delta === 0 || state.civilDisorder.includes(balance.nation)) return false;
+	return buildSites(ix, state, balance.nation).length > 0;
+}
+function nationsNeedingAdjustment(ix, state) {
+	return balances(ix, state).filter((b) => needsAdjustment(ix, state, b)).map((b) => b.nation);
+}
+/**
+* Moves from the nearest home Supply Center, by the paths this kind of Unit can take. A Fleet
+* is followed coast by coast, so it never hops between the coasts of a two-coast Province.
+*/
+function distanceFromHome(ix, unit) {
+	const homes = new Set(ix.homeSupplyCenters(unit.nation));
+	const key = (p) => p.coast === void 0 ? p.province : `${p.province}/${p.coast}`;
+	const start = unit.type === "fleet" && unit.coast !== void 0 ? {
+		province: unit.province,
+		coast: unit.coast
+	} : { province: unit.province };
+	const seen = /* @__PURE__ */ new Set([key(start)]);
+	let frontier = [start];
+	for (let distance = 0; frontier.length > 0; distance++) {
+		if (frontier.some((p) => homes.has(p.province))) return distance;
+		const next = [];
+		for (const place of frontier) {
+			const around = unit.type === "army" ? ix.armyDestinations(place.province).map((province) => ({ province })) : ix.fleetDestinations(place.province, place.coast);
+			for (const other of around) if (!seen.has(key(other))) {
+				seen.add(key(other));
+				next.push(other);
+			}
+		}
+		frontier = next;
+	}
+	return Number.POSITIVE_INFINITY;
+}
+/**
+* The Units a Nation loses when it chooses none: farthest from home first, Fleets before
+* Armies at equal distance, then by the Province name in alphabetical order.
+*/
+function disbandOrder(ix, units) {
+	const keyed = units.map((unit) => ({
+		unit,
+		distance: distanceFromHome(ix, unit)
+	}));
+	keyed.sort((a, b) => {
+		if (a.distance !== b.distance) return a.distance > b.distance ? -1 : 1;
+		if (a.unit.type !== b.unit.type) return a.unit.type === "fleet" ? -1 : 1;
+		return name(ix, a.unit.province).localeCompare(name(ix, b.unit.province), "en");
+	});
+	return keyed.map((k) => k.unit);
 }
 /** The Orders that would be legal builds for a Nation (none in Civil Disorder). */
 function legalBuildOrders(ix, state, nation) {
@@ -1514,6 +1580,185 @@ function legalBuildOrders(ix, state, nation) {
 		}
 	}
 	return result;
+}
+/** Resolves a Winter adjustment Phase: builds, chosen disbands, and automatic disbands. */
+function adjudicateAdjustments(ix, state, orders) {
+	const results = [];
+	const removed = [];
+	const built = [];
+	const handled = /* @__PURE__ */ new Set();
+	for (const balance of balances(ix, state)) {
+		const { nation, delta } = balance;
+		const mine = orders.filter((o) => o.nation === nation);
+		mine.forEach((o) => handled.add(o));
+		const civil = state.civilDisorder.includes(nation);
+		const sites = buildSites(ix, state, nation);
+		const disbanded = [];
+		const builtHere = [];
+		for (const order of mine) {
+			const reject = (reason) => {
+				results.push({
+					order,
+					outcome: "invalid",
+					reason
+				});
+			};
+			if (civil) reject(`${nation} is in Civil Disorder: it builds nothing and disbands as the game chooses`);
+			else if (order.kind === "disband") {
+				const unit = state.units.find((u) => u.nation === nation && u.province === order.unit.province && u.type === order.unit.type);
+				if (!unit) reject(`${nation} has no such Unit in ${name(ix, order.unit.province)}`);
+				else if (delta >= 0) reject(`${nation} does not have to disband any Unit`);
+				else if (disbanded.includes(unit)) reject("That Unit was already ordered to disband");
+				else if (disbanded.length >= -delta) reject(`${nation} only has to disband ${-delta} Unit(s)`);
+				else {
+					disbanded.push(unit);
+					results.push({
+						order,
+						outcome: "succeeded"
+					});
+				}
+			} else if (order.kind === "build") {
+				const { province: id, type } = order.unit;
+				const province = ix.province(id);
+				if (!province) reject(`There is no Province "${id}"`);
+				else if (delta <= 0) reject(`${nation} has no Supply Center to spare, so it cannot build`);
+				else if (!province.supplyCenter || province.home !== nation) reject(`${province.name} is not a home Supply Center of ${nation}`);
+				else if (state.supplyCenters[id] !== nation) reject(`${nation} does not own ${province.name} now`);
+				else if (!sites.includes(id)) reject(`${province.name} is occupied`);
+				else if (builtHere.includes(id)) reject(`${province.name} already has a build this Phase`);
+				else if (builtHere.length >= delta) reject(`${nation} may only build ${delta} Unit(s)`);
+				else if (type === "fleet" && province.kind !== "coastal") reject(`A Fleet cannot be built in ${province.name}, which is inland`);
+				else if (type === "army" && province.kind === "sea") reject(`An Army cannot be built at sea`);
+				else if (type === "fleet" && ix.coasts(id).length > 0 && order.unit.coast === void 0) reject(`${province.name} has two coasts: the build must name one`);
+				else if (type === "fleet" && ix.coasts(id).length > 0 && !ix.coasts(id).includes(order.unit.coast)) reject(`${province.name} has no ${order.unit.coast} coast`);
+				else {
+					builtHere.push(id);
+					const unit = {
+						nation,
+						type,
+						province: id
+					};
+					if (type === "fleet" && ix.coasts(id).length > 0 && order.unit.coast !== void 0) unit.coast = order.unit.coast;
+					built.push(unit);
+					results.push({
+						order,
+						outcome: "succeeded"
+					});
+				}
+			} else reject(`A ${order.kind} order is not allowed in a winter adjustment phase`);
+		}
+		if (delta < 0 && disbanded.length < -delta) {
+			const chosen = disbandOrder(ix, state.units.filter((u) => u.nation === nation && !disbanded.includes(u))).slice(0, -delta - disbanded.length);
+			for (const unit of chosen) {
+				disbanded.push(unit);
+				results.push({
+					order: disbandFor(unit),
+					outcome: "succeeded",
+					reason: `${nation} chose no Unit to disband: this one is farthest from home`,
+					implicit: true
+				});
+			}
+		}
+		removed.push(...disbanded);
+	}
+	for (const order of orders) if (!handled.has(order)) results.push({
+		order,
+		outcome: "invalid",
+		reason: `${order.nation} is not in the Game`
+	});
+	const units = state.units.filter((u) => !removed.includes(u)).map((u) => ({ ...u }));
+	units.push(...built);
+	return {
+		results,
+		units
+	};
+}
+
+// packages/engine/src/calendar.ts
+const clear = {
+	dislodged: [],
+	standoffs: []
+};
+/** After Autumn: every Supply Center with a Unit on it belongs to that Unit's Nation. */
+function updateOwnership(ix, state) {
+	const supplyCenters = { ...state.supplyCenters };
+	for (const unit of state.units) if (ix.province(unit.province)?.supplyCenter) supplyCenters[unit.province] = unit.nation;
+	return {
+		...state,
+		supplyCenters
+	};
+}
+/** Marks Nations with no Supply Centers and no Units as out of the Game. */
+function eliminate(ix, state) {
+	const out = ix.map.nations.map((n) => n.id).filter((id) => !state.eliminated.includes(id) && countSupplyCenters(state, id) === 0 && !state.units.some((u) => u.nation === id));
+	return out.length === 0 ? state : {
+		...state,
+		eliminated: [...state.eliminated, ...out]
+	};
+}
+/** The Nation holding more than half of the Map's Supply Centers, if any. */
+function soloWinner(ix, state) {
+	const total = ix.map.provinces.filter((p) => p.supplyCenter).length;
+	return ix.map.nations.map((n) => n.id).find((id) => countSupplyCenters(state, id) * 2 > total);
+}
+/** The next Phase after an orders Phase has been applied to `state`. */
+function afterOrders(ix, state) {
+	if (state.dislodged.length > 0) return {
+		...state,
+		phase: "retreats"
+	};
+	return advance(ix, state);
+}
+/** The next Phase once all retreats (if any) are done. */
+function advance(ix, state) {
+	const settled = eliminate(ix, {
+		...state,
+		...clear
+	});
+	if (state.season === "spring") return {
+		...settled,
+		season: "autumn",
+		phase: "orders"
+	};
+	if (state.season === "autumn") {
+		const owned = eliminate(ix, updateOwnership(ix, settled));
+		const winner = soloWinner(ix, owned);
+		if (winner !== void 0) return {
+			...owned,
+			finished: true,
+			winner
+		};
+		if (nationsNeedingAdjustment(ix, owned).length > 0) return {
+			...owned,
+			season: "winter",
+			phase: "adjustments"
+		};
+		return {
+			...owned,
+			season: "spring",
+			year: state.year + 1,
+			phase: "orders"
+		};
+	}
+	return {
+		...settled,
+		season: "spring",
+		year: state.year + 1,
+		phase: "orders"
+	};
+}
+/** Nations that have something to submit in the current Phase (Civil Disorder excluded). */
+function pendingNations$1(ix, state) {
+	if (state.finished) return [];
+	const active = ix.map.nations.map((n) => n.id).filter((id) => !state.eliminated.includes(id) && !state.civilDisorder.includes(id));
+	switch (state.phase) {
+		case "orders": return active.filter((id) => state.units.some((u) => u.nation === id));
+		case "retreats": return active.filter((id) => state.dislodged.some((d) => d.unit.nation === id));
+		case "adjustments": {
+			const needing = nationsNeedingAdjustment(ix, state);
+			return active.filter((id) => needing.includes(id));
+		}
+	}
 }
 
 // packages/engine/src/validate-map.ts
@@ -1631,6 +1876,210 @@ function coastOf(coast) {
 	return coast === void 0 ? {} : { coast };
 }
 
+// packages/engine/src/resolver.ts
+const UNRESOLVED = 0;
+const GUESSING = 1;
+const RESOLVED = 2;
+/**
+* Kruijswijk's guess-and-check resolver ("The Math of Adjudication"). Every Order is asked
+* "does this succeed?"; Orders that depend on each other in a cycle are settled by trying
+* both guesses, and by the circular-movement and paradox rules when neither guess is stable.
+*/
+var Resolver = class {
+	ix;
+	entries;
+	at = /* @__PURE__ */ new Map();
+	movesTo = /* @__PURE__ */ new Map();
+	convoys;
+	depList = [];
+	constructor(ix, entries) {
+		this.ix = ix;
+		this.entries = entries;
+		for (const entry of entries) {
+			this.at.set(entry.from, entry);
+			if (entry.kind === "move" && entry.to !== void 0) {
+				const list = this.movesTo.get(entry.to) ?? [];
+				list.push(entry);
+				this.movesTo.set(entry.to, list);
+			}
+		}
+		this.convoys = entries.filter((e) => e.kind === "convoy");
+	}
+	resolve(entry) {
+		if (entry.state === RESOLVED) return entry.resolution;
+		if (entry.state === GUESSING) {
+			this.depList.push(entry);
+			return entry.resolution;
+		}
+		const old = this.depList.length;
+		entry.resolution = false;
+		entry.state = GUESSING;
+		const first = this.evaluate(entry);
+		if (this.depList.length === old) {
+			if (entry.state !== RESOLVED) {
+				entry.resolution = first;
+				entry.state = RESOLVED;
+			}
+			return entry.resolution;
+		}
+		if (this.depList[old] !== entry) {
+			this.depList.push(entry);
+			entry.resolution = first;
+			return first;
+		}
+		this.forget(old);
+		entry.resolution = true;
+		entry.state = GUESSING;
+		if (first === this.evaluate(entry)) {
+			this.forget(old);
+			entry.resolution = first;
+			entry.state = RESOLVED;
+			return first;
+		}
+		const changed = this.backupRule(this.depList.slice(old));
+		this.forget(old);
+		if (!changed) {
+			entry.resolution = false;
+			entry.state = RESOLVED;
+			return false;
+		}
+		return this.resolve(entry);
+	}
+	/** Drops the guesses made since `old`. Orders already settled stay settled. */
+	forget(old) {
+		for (const dep of this.depList.slice(old)) if (dep.state !== RESOLVED) dep.state = UNRESOLVED;
+		this.depList.length = old;
+	}
+	evaluate(entry) {
+		switch (entry.kind) {
+			case "move": return this.moveSucceeds(entry);
+			case "support": return this.supportStatus(entry) === "given";
+			case "convoy": return !this.isDislodged(entry);
+			case "hold": return true;
+		}
+	}
+	/**
+	* Circular movement succeeds; a convoy paradox makes the convoyed Move fail (Szykman).
+	* Orders already settled are never changed.
+	*/
+	backupRule(cycle) {
+		let changed = false;
+		const convoyOrders = cycle.filter((e) => e.kind === "convoy");
+		if (convoyOrders.length === 0) {
+			for (const e of cycle) if (e.kind === "move" && e.state !== RESOLVED) {
+				e.resolution = true;
+				e.state = RESOLVED;
+				changed = true;
+			}
+		} else for (const move of this.entries) if (move.kind === "move" && move.convoyed && move.state !== RESOLVED && convoyOrders.some((c) => this.serves(c, move))) {
+			move.paradoxFailed = true;
+			move.resolution = false;
+			move.state = RESOLVED;
+			changed = true;
+		}
+		return changed;
+	}
+	serves(convoy, move) {
+		return convoy.target === move.from && convoy.to === move.to;
+	}
+	/** Whether a Move can get where it is going (always true unless it needs a Convoy). */
+	pathOk(move) {
+		if (!move.convoyed) return true;
+		if (move.paradoxFailed || move.to === void 0) return false;
+		const fleets = /* @__PURE__ */ new Map();
+		for (const c of this.convoys) if (this.serves(c, move)) fleets.set(c.from, c);
+		const goal = new Set(this.ix.adjacentSeas(move.to));
+		const seen = /* @__PURE__ */ new Set();
+		const queue = this.ix.adjacentSeas(move.from).sort();
+		while (queue.length > 0) {
+			const sea = queue.shift();
+			if (seen.has(sea)) continue;
+			seen.add(sea);
+			const convoy = fleets.get(sea);
+			if (!convoy || !this.resolve(convoy)) continue;
+			if (goal.has(sea)) return true;
+			queue.push(...this.ix.adjacentSeas(sea).sort());
+		}
+		return false;
+	}
+	isHeadToHead(move, other) {
+		return other !== void 0 && other.kind === "move" && other.to === move.from && !move.convoyed && !other.convoyed;
+	}
+	supportsFor(target, excludeNation) {
+		let count = 0;
+		for (const e of this.entries) {
+			if (e.kind !== "support" || e.target !== target.from) continue;
+			if (e.supportTo !== target.to) continue;
+			if (excludeNation !== void 0 && e.nation === excludeNation) continue;
+			if (this.resolve(e)) count++;
+		}
+		return count;
+	}
+	attackStrength(move) {
+		if (!this.pathOk(move)) return 0;
+		const defender = move.to === void 0 ? void 0 : this.at.get(move.to);
+		if (!defender) return 1 + this.supportsFor(move);
+		if (defender.kind === "move" && !this.isHeadToHead(move, defender) && this.resolve(defender)) return 1 + this.supportsFor(move);
+		if (defender.nation === move.nation) return 0;
+		return 1 + this.supportsFor(move, defender.nation);
+	}
+	defendStrength(move) {
+		return 1 + this.supportsFor(move);
+	}
+	preventStrength(move) {
+		if (!this.pathOk(move)) return 0;
+		const opposite = move.to === void 0 ? void 0 : this.at.get(move.to);
+		if (this.isHeadToHead(move, opposite) && this.resolve(opposite)) return 0;
+		return 1 + this.supportsFor(move);
+	}
+	holdStrength(province) {
+		const unit = this.at.get(province);
+		if (!unit) return 0;
+		if (unit.kind === "move") return this.resolve(unit) ? 0 : 1;
+		let count = 0;
+		for (const e of this.entries) if (e.kind === "support" && e.target === province && e.supportTo === void 0) {
+			if (this.resolve(e)) count++;
+		}
+		return 1 + count;
+	}
+	moveSucceeds(move) {
+		if (move.to === void 0 || !this.pathOk(move)) return false;
+		const attack = this.attackStrength(move);
+		const opposite = this.at.get(move.to);
+		if (attack <= (this.isHeadToHead(move, opposite) ? this.defendStrength(opposite) : this.holdStrength(move.to))) return false;
+		for (const rival of this.movesTo.get(move.to) ?? []) if (rival !== move && attack <= this.preventStrength(rival)) return false;
+		return true;
+	}
+	/** The Move that dislodges this Unit, if any (the Unit is assumed not to have left). */
+	dislodgedBy(entry) {
+		return (this.movesTo.get(entry.from) ?? []).find((m) => this.resolve(m));
+	}
+	isDislodged(entry) {
+		return this.dislodgedBy(entry) !== void 0;
+	}
+	/** Whether the Unit has been dislodged: it did not leave and a Move into it succeeded. */
+	isDislodgedFinally(entry) {
+		if (entry.kind === "move" && this.resolve(entry)) return false;
+		return this.isDislodged(entry);
+	}
+	supportMatches(support) {
+		if (support.target === void 0) return false;
+		const supported = this.at.get(support.target);
+		if (!supported) return false;
+		return support.supportTo === void 0 ? supported.kind !== "move" : supported.kind === "move" && supported.to === support.supportTo;
+	}
+	supportStatus(support) {
+		if (!this.supportMatches(support)) return "unmatched";
+		for (const attacker of this.movesTo.get(support.from) ?? []) {
+			if (attacker.nation === support.nation) continue;
+			if (support.supportTo !== void 0 && attacker.from === support.supportTo) continue;
+			if (this.pathOk(attacker)) return "cut";
+		}
+		if (this.isDislodged(support)) return "dislodged";
+		return "given";
+	}
+};
+
 // packages/engine/src/retreats.ts
 /**
 * Where a dislodged Unit may retreat: adjacent and enterable, empty, not the Province its
@@ -1644,6 +2093,362 @@ function retreatOptions(ix, dislodged, units, standoffs) {
 		if (province === dislodged.from && !dislodged.byConvoy) return false;
 		return true;
 	});
+}
+function destinationText(ix, order) {
+	return ix.province(order.to)?.name ?? order.to;
+}
+/** Resolves a retreat Phase: legal retreats move, everything else is disbanded. */
+function adjudicateRetreats(ix, state, orders) {
+	const results = [];
+	const reject = (order, reason) => {
+		results.push({
+			order,
+			outcome: "invalid",
+			reason
+		});
+	};
+	const given = /* @__PURE__ */ new Map();
+	for (const order of orders) {
+		if (order.kind !== "retreat" && order.kind !== "disband") {
+			reject(order, state.dislodged.some((d) => d.unit.province === order.unit.province) ? `A Unit waiting to retreat can only retreat or disband, not ${order.kind}` : `Only dislodged Units can be ordered in a retreat phase`);
+			continue;
+		}
+		const record = state.dislodged.find((d) => d.unit.province === order.unit.province);
+		if (!record || record.unit.type !== order.unit.type) reject(order, `No dislodged ${order.unit.type} is waiting to retreat from ${order.unit.province}`);
+		else if (record.unit.nation !== order.nation) reject(order, "That Unit belongs to another Nation");
+		else if (state.civilDisorder.includes(record.unit.nation)) reject(order, `${record.unit.nation} is in Civil Disorder, so its Units disband`);
+		else given.set(record, [...given.get(record) ?? [], order]);
+	}
+	const pending = [];
+	for (const record of state.dislodged) {
+		const orders = given.get(record) ?? [];
+		const choices = retreatOptions(ix, record, state.units, state.standoffs);
+		if (orders.length > 1) for (const order of orders) reject(order, "The Unit was given more than one Order");
+		const order = orders.length === 1 ? orders[0] : void 0;
+		if (order === void 0) {
+			pending.push({
+				record,
+				order: disbandFor(record.unit)
+			});
+			continue;
+		}
+		if (order.kind === "disband") {
+			pending.push({
+				record,
+				order
+			});
+			continue;
+		}
+		if (order.kind !== "retreat") continue;
+		const toCoast = record.unit.type === "fleet" && ix.coasts(order.to).length > 0 ? order.toCoast : void 0;
+		const [only, ...rest] = choices.filter((o) => o.province === order.to && (toCoast === void 0 || o.coast === toCoast));
+		if (only === void 0) {
+			reject(order, `The Unit cannot retreat to ${destinationText(ix, order)}`);
+			pending.push({
+				record,
+				order: disbandFor(record.unit),
+				invalidRetreat: true
+			});
+		} else if (rest.length > 0) {
+			reject(order, `${destinationText(ix, order)} has two coasts the Unit can reach: the Order must name one`);
+			pending.push({
+				record,
+				order: disbandFor(record.unit),
+				invalidRetreat: true
+			});
+		} else pending.push({
+			record,
+			order,
+			destination: only
+		});
+	}
+	const units = state.units.map((u) => ({ ...u }));
+	for (const entry of pending) {
+		const { record, order, destination } = entry;
+		const implicit = !orders.includes(order);
+		const base = implicit ? { implicit: true } : {};
+		if (destination === void 0) {
+			const reason = entry.invalidRetreat ? "The retreat Order was invalid, so the Unit disbands" : order.kind === "disband" && !implicit ? "Disbanded as ordered" : "No retreat was ordered: the Unit disbands";
+			results.push({
+				order,
+				outcome: "disbanded",
+				reason,
+				...base
+			});
+			continue;
+		}
+		if (pending.filter((p) => p !== entry && p.destination?.province === destination.province).length > 0) {
+			results.push({
+				order,
+				outcome: "disbanded",
+				reason: `Another Unit also retreated to ${ix.province(destination.province)?.name ?? destination.province}, so both disband`
+			});
+			continue;
+		}
+		const moved = {
+			nation: record.unit.nation,
+			type: record.unit.type,
+			province: destination.province
+		};
+		if (destination.coast !== void 0) moved.coast = destination.coast;
+		units.push(moved);
+		results.push({
+			order,
+			outcome: "succeeded"
+		});
+	}
+	return {
+		results,
+		units
+	};
+}
+
+// packages/engine/src/movement.ts
+function unitAt(state, province) {
+	return state.units.find((u) => u.province === province);
+}
+/** Pairs every Unit with exactly one Entry, setting aside Orders that cannot apply. */
+function buildEntries(ix, state, orders) {
+	const rejected = [];
+	const reject = (order, reason) => {
+		rejected.push({
+			order,
+			outcome: "invalid",
+			reason
+		});
+	};
+	const byProvince = /* @__PURE__ */ new Map();
+	for (const order of orders) {
+		const unit = unitAt(state, order.unit.province);
+		if (!unit || unit.type !== order.unit.type) reject(order, `There is no ${order.unit.type === "army" ? "Army" : "Fleet"} in ${name(ix, order.unit.province)}`);
+		else if (unit.nation !== order.nation) reject(order, `The Unit in ${name(ix, unit.province)} belongs to another Nation`);
+		else if (state.civilDisorder.includes(unit.nation)) reject(order, `${unit.nation} is in Civil Disorder, so its Units hold`);
+		else byProvince.set(unit.province, [...byProvince.get(unit.province) ?? [], order]);
+	}
+	const entries = [];
+	for (const unit of state.units) {
+		const given = byProvince.get(unit.province) ?? [];
+		const base = {
+			unit,
+			from: unit.province,
+			nation: unit.nation,
+			convoyed: false,
+			paradoxFailed: false,
+			state: 0,
+			resolution: false
+		};
+		const orderOrHold = given.length === 1 ? given[0] : void 0;
+		if (given.length > 1) for (const order of given) reject(order, `The Unit in ${name(ix, unit.province)} was given more than one Order`);
+		if (!orderOrHold) {
+			entries.push({
+				...base,
+				order: holdFor(unit),
+				implicit: true,
+				kind: "hold"
+			});
+			continue;
+		}
+		const checked = checkOrder(ix, state, unit, orderOrHold);
+		if ("reason" in checked) entries.push({
+			...base,
+			order: orderOrHold,
+			implicit: false,
+			kind: "hold",
+			invalid: checked.reason
+		});
+		else entries.push({
+			...base,
+			order: orderOrHold,
+			implicit: false,
+			...checked.ok,
+			convoyed: checked.ok.convoyed ?? false
+		});
+	}
+	return {
+		entries,
+		rejected
+	};
+}
+function adjudicateMovement(map, state, orders) {
+	const ix = indexOf(map);
+	const { entries, rejected } = buildEntries(ix, state, orders);
+	const resolver = new Resolver(ix, entries);
+	const ordered = [...entries].sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : 0);
+	for (const entry of ordered) resolver.resolve(entry);
+	const moved = /* @__PURE__ */ new Map();
+	for (const entry of ordered) moved.set(entry, entry.kind === "move" && resolver.resolve(entry));
+	const results = [...rejected];
+	const dislodged = [];
+	const dislodgedEntries = [];
+	for (const entry of ordered) {
+		const attacker = resolver.isDislodgedFinally(entry) ? resolver.dislodgedBy(entry) : void 0;
+		if (attacker) {
+			const record = {
+				unit: entry.unit,
+				from: attacker.from
+			};
+			if (attacker.convoyed) record.byConvoy = true;
+			dislodged.push(record);
+			dislodgedEntries.push(entry);
+		}
+		results.push(describe(ix, resolver, entry, attacker));
+	}
+	const dislodgedSet = new Set(dislodgedEntries);
+	const units = [];
+	for (const entry of ordered) {
+		if (dislodgedSet.has(entry)) continue;
+		if (moved.get(entry) && entry.to !== void 0) {
+			const unit = {
+				nation: entry.nation,
+				type: entry.unit.type,
+				province: entry.to
+			};
+			if (entry.unit.type === "fleet" && entry.toCoast !== void 0) unit.coast = entry.toCoast;
+			units.push(unit);
+		} else units.push({ ...entry.unit });
+	}
+	const attempts = /* @__PURE__ */ new Map();
+	for (const entry of ordered) if (entry.kind === "move" && entry.to !== void 0 && resolver.pathOk(entry)) attempts.set(entry.to, (attempts.get(entry.to) ?? 0) + 1);
+	const occupied = new Set(units.map((u) => u.province));
+	const standoffs = [...attempts].filter(([province, count]) => count >= 2 && !occupied.has(province)).map(([province]) => province).sort();
+	return {
+		results,
+		units,
+		dislodged,
+		dislodgedResults: dislodged.map((d) => {
+			const retreats = retreatOptions(ix, d, units, standoffs);
+			const result = {
+				unit: d.unit,
+				from: d.from,
+				retreats
+			};
+			if (d.byConvoy) result.byConvoy = true;
+			return result;
+		}),
+		standoffs
+	};
+}
+function describe(ix, resolver, entry, attacker) {
+	const base = {
+		order: entry.order,
+		...entry.implicit ? { implicit: true } : {}
+	};
+	if (entry.invalid !== void 0) return {
+		...base,
+		outcome: "invalid",
+		reason: entry.invalid
+	};
+	const dislodgedReason = attacker ? `Dislodged by the Unit that moved in from ${name(ix, attacker.from)}` : void 0;
+	switch (entry.kind) {
+		case "hold":
+		case "convoy": return dislodgedReason ? {
+			...base,
+			outcome: "dislodged",
+			reason: dislodgedReason
+		} : {
+			...base,
+			outcome: "succeeded"
+		};
+		case "move":
+			if (resolver.resolve(entry)) return {
+				...base,
+				outcome: "succeeded"
+			};
+			if (dislodgedReason) return {
+				...base,
+				outcome: "dislodged",
+				reason: `The Move failed, and ${dislodgedReason}`
+			};
+			if (entry.convoyed && !resolver.pathOk(entry)) return {
+				...base,
+				outcome: "failed",
+				reason: "No unbroken chain of convoying Fleets carries the Army"
+			};
+			return {
+				...base,
+				outcome: "bounced",
+				reason: `Not strong enough to enter ${name(ix, entry.to ?? entry.from)}`
+			};
+		case "support": {
+			const status = resolver.supportStatus(entry);
+			if (status === "given") return {
+				...base,
+				outcome: "succeeded"
+			};
+			if (status === "cut") return {
+				...base,
+				outcome: "cut",
+				reason: "Support was cut by an attack"
+			};
+			if (status === "dislodged") return {
+				...base,
+				outcome: "dislodged",
+				reason: `The supporting Unit was dislodged`
+			};
+			return {
+				...base,
+				outcome: "failed",
+				reason: "The supported Unit has no matching Order, so the Support does nothing"
+			};
+		}
+	}
+}
+
+// packages/engine/src/adjudicate.ts
+/**
+* Resolves one Phase. Takes a Map, the state and every Order submitted for the Phase, and
+* returns the outcome of each Order together with the next state. Pure and deterministic.
+*/
+function adjudicate(map, state, orders) {
+	if (state.finished) throw new Error("The Game is finished: there is nothing to adjudicate");
+	const ix = indexOf(map);
+	if (state.phase === "retreats") {
+		const outcome = adjudicateRetreats(ix, state, orders);
+		const nextState = advance(ix, {
+			...state,
+			units: outcome.units,
+			dislodged: [],
+			standoffs: []
+		});
+		return {
+			results: {
+				orders: outcome.results,
+				dislodged: [],
+				standoffs: []
+			},
+			nextState
+		};
+	}
+	if (state.phase === "adjustments") {
+		const outcome = adjudicateAdjustments(ix, state, orders);
+		const nextState = advance(ix, {
+			...state,
+			units: outcome.units
+		});
+		return {
+			results: {
+				orders: outcome.results,
+				dislodged: [],
+				standoffs: []
+			},
+			nextState
+		};
+	}
+	const outcome = adjudicateMovement(map, state, orders);
+	const nextState = afterOrders(ix, {
+		...state,
+		units: outcome.units,
+		dislodged: outcome.dislodged,
+		standoffs: outcome.standoffs
+	});
+	return {
+		results: {
+			orders: outcome.results,
+			dislodged: outcome.dislodgedResults,
+			standoffs: outcome.standoffs
+		},
+		nextState
+	};
 }
 
 // packages/engine/src/legal.ts
@@ -1799,6 +2604,12 @@ function legalBuilds(map, state, nation) {
 	return state.phase === "adjustments" ? legalBuildOrders(indexOf(map), state, nation) : [];
 }
 
+// packages/engine/src/index.ts
+/** The Nations that still have Orders to submit in the current Phase. */
+function pendingNations(map, state) {
+	return pendingNations$1(indexOf(map), state);
+}
+
 // apps/web/src/orders.ts
 /** The Units that can be given an Order this Phase: dislodged Units in a retreat Phase. */
 function orderableUnits(state, nation) {
@@ -1830,7 +2641,7 @@ function checkOrders(map, state, nation, wanted) {
 	const slots = /* @__PURE__ */ new Set();
 	const accepted = [];
 	for (const raw of wanted) {
-		let key = "";
+		let key;
 		try {
 			key = formatOrder(raw);
 		} catch {
@@ -1861,4 +2672,4 @@ function checkOrders(map, state, nation, wanted) {
 // scripts/function-entry/rules.ts
 const maps = { europe: europe_default };
 
-export { checkOrders, maps };
+export { adjudicate, checkOrders, maps, pendingNations };

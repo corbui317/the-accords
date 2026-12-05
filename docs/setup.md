@@ -61,3 +61,16 @@ CI / deploy (GitHub Actions secrets):
 Vercel builds the web app from the repo through its GitHub integration; the Vercel project environment gets the three `VITE_` variables.
 
 Local development uses `supabase start` (Docker) and a git-ignored `.env.local`; `.env.example` lists every name with no values.
+
+## Scheduled Phase resolution (production)
+
+A cron job (pg_cron, created by the migrations) calls the `resolve-phases` Edge Function every minute through pg_net. The database must know where the function is. Run once in the Supabase SQL editor (replace the project ref and service role key):
+
+```sql
+insert into public.service_config (key, value) values
+  ('resolver_url', 'https://<project-ref>.supabase.co/functions/v1/resolve-phases'),
+  ('resolver_key', '<service role key>')
+on conflict (key) do update set value = excluded.value;
+```
+
+Until this is done Phases only resolve when something calls the function directly. Deploy the function with `supabase functions deploy resolve-phases --no-verify-jwt`.
