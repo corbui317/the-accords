@@ -19,14 +19,33 @@ export function unitAnchor(art: MapArt, unit: Unit) {
   return (unit.coast && art.units[`${unit.province}/${unit.coast}`]) || art.units[unit.province];
 }
 
+export type Highlight = 'mine' | 'selected' | 'target' | 'picked';
+export type Mark = { kind: 'move' | 'support' | 'convoy'; from: string; to: string };
+
+const highlightStroke: Record<Highlight, string> = {
+  mine: '#2b6cb0',
+  selected: '#c05621',
+  target: '#2f855a',
+  picked: '#805ad5',
+};
+
 export function Board({
   map,
   state,
   art = europeArt,
+  highlights = {},
+  marks = [],
+  onTap,
 }: {
   map: MapData;
   state: GameState;
   art?: MapArt;
+  /** Province id to emphasis, for order entry. */
+  highlights?: Record<string, Highlight>;
+  /** Orders drawn as lines between Provinces. */
+  marks?: Mark[];
+  /** Called with the Province id when a Province is tapped. */
+  onTap?: ((province: string) => void) | undefined;
 }) {
   const [zoom, setZoom] = useState(() => (window.matchMedia(phoneQuery).matches ? 2 : 1));
   const color = new Map(map.nations.map((n) => [n.id, n.color]));
@@ -68,11 +87,18 @@ export function Board({
                   key={p.id}
                   d={art.shapes[p.id]}
                   fill={fill}
-                  stroke="#5b6b78"
-                  strokeWidth={1.5}
+                  stroke={
+                    highlights[p.id] ? highlightStroke[highlights[p.id] as Highlight] : '#5b6b78'
+                  }
+                  strokeWidth={highlights[p.id] ? 4 : 1.5}
                   strokeLinejoin="round"
                   data-province={p.id}
                   data-kind={p.kind}
+                  data-highlight={highlights[p.id]}
+                  data-tap-x={art.units[p.id]?.x}
+                  data-tap-y={art.units[p.id]?.y}
+                  style={onTap ? { cursor: 'pointer' } : undefined}
+                  onClick={onTap ? () => onTap(p.id) : undefined}
                 >
                   <title>{p.name}</title>
                 </path>
@@ -115,6 +141,29 @@ export function Board({
                     </circle>
                   )}
                 </g>
+              );
+            })}
+          </g>
+          <g pointerEvents="none">
+            {marks.map((m) => {
+              const a = art.units[m.from];
+              const b = art.units[m.to];
+              if (!a || !b) return null;
+              return (
+                <line
+                  key={`${m.kind}-${m.from}-${m.to}`}
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={m.kind === 'move' ? '#111' : m.kind === 'support' ? '#2f855a' : '#2b6cb0'}
+                  strokeWidth={4}
+                  strokeDasharray={m.kind === 'move' ? undefined : '8 6'}
+                  strokeLinecap="round"
+                  data-mark={m.kind}
+                  data-from={m.from}
+                  data-to={m.to}
+                />
               );
             })}
           </g>

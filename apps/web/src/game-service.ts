@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Order } from '@accords/engine';
 
 // The game service as the browser (and the tests) see it. Every state change is one Postgres
 // function in supabase/migrations; this file is the typed doorway. Add one method per function.
@@ -68,6 +69,16 @@ export type PhaseRow = {
   resolved_at: string | null;
 };
 
+export type OrdersRow = {
+  phase_id: string;
+  seat_id: string;
+  orders: Order[];
+  submitted: boolean;
+  updated_at: string;
+};
+
+export type Submission = { seat_id: string; submitted: boolean };
+
 async function rpc<T>(client: SupabaseClient, name: string, args: object): Promise<T> {
   const { data, error } = await client.rpc(name, args);
   if (error) throw new Error(error.message);
@@ -93,6 +104,21 @@ export function gameService(client: SupabaseClient) {
     claimNation: (gameId: string, nation: string) =>
       rpc<null>(client, 'claim_nation', { p_game: gameId, p_nation: nation }),
     startGame: (gameId: string) => rpc<string>(client, 'start_game', { p_game: gameId }),
+    // Orders are checked against the rules engine by the save-orders Edge Function.
+    saveOrders: async (phaseId: string, orders: Order[], submitted = false) => {
+      const { data, error } = await client.functions.invoke<{ orders: Order[] }>('save-orders', {
+        body: { phase_id: phaseId, orders, submitted },
+      });
+      if (error) {
+        const body = await (error as { context?: Response }).context?.json().catch(() => null);
+        throw new Error((body as { error?: string } | null)?.error ?? error.message);
+      }
+      return data?.orders ?? [];
+    },
+    setSubmitted: (phaseId: string, submitted: boolean) =>
+      rpc<null>(client, 'set_submitted', { p_phase: phaseId, p_submitted: submitted }),
+    phaseSubmissions: (phaseId: string) =>
+      rpc<Submission[]>(client, 'phase_submissions', { p_phase: phaseId }),
 
     // What the signed-in Player may read (row-level security decides)
     listGames: () =>
@@ -105,6 +131,9 @@ export function gameService(client: SupabaseClient) {
       rows<MemberRow>(
         client.from('game_members').select('*, profiles(display_name)').eq('game_id', gameId),
       ),
+    // Your own Orders for an unresolved Phase; everyone's once the Phase is resolved.
+    listOrders: (phaseId: string) =>
+      rows<OrdersRow>(client.from('orders').select('*').eq('phase_id', phaseId)),
     listPhases: (gameId: string) =>
       rows<PhaseRow>(
         client

@@ -19,6 +19,8 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+      - name: Edge Function engine bundle is up to date
+        run: npm run build:functions && git diff --exit-code supabase/functions/_shared/rules.js
 
   e2e:
     runs-on: ubuntu-latest

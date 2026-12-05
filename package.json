@@ -16,7 +16,8 @@
     "db:start": "supabase start -x studio,imgproxy,vector,logflare",
     "db:reset": "supabase db reset",
     "db:stop": "supabase stop",
-    "test:db": "vitest run -c vitest.db.config.ts"
+    "test:db": "vitest run -c vitest.db.config.ts",
+    "build:functions": "node scripts/build-functions.mjs"
   },
   "engines": {
     "node": ">=22"

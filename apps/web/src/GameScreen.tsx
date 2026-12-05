@@ -1,17 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { europe } from '@accords/maps';
-import type { GameState } from '@accords/engine';
-import type { GameRow, MemberRow, PhaseRow, SeatRow } from './game-service';
+import type { GameState, Order } from '@accords/engine';
+import type { GameRow, MemberRow, OrdersRow, PhaseRow, SeatRow, Submission } from './game-service';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
 import { Link } from './Link';
+import { useOrderEntry } from './OrderPanel';
 
-type Loaded = { game: GameRow; seats: SeatRow[]; members: MemberRow[]; phases: PhaseRow[] };
+type Loaded = {
+  game: GameRow;
+  seats: SeatRow[];
+  members: MemberRow[];
+  phases: PhaseRow[];
+  mine: OrdersRow | null;
+  submissions: Submission[];
+};
+
+const noOrders: Order[] = [];
 
 export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'map' | 'game'>('map');
+  const [draft, setDraft] = useState<Order[] | null>(null);
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const load = useCallback(async () => {
     const game = await games.getGame(id);
@@ -21,7 +33,13 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       games.listMembers(id),
       games.listPhases(id),
     ]);
-    setData({ game, seats, members, phases });
+    const current = phases.find((p) => p.id === game.current_phase_id);
+    const [myOrders, submissions] =
+      game.status === 'active' && current
+        ? await Promise.all([games.listOrders(current.id), games.phaseSubmissions(current.id)])
+        : [[], []];
+    // Row-level security returns only my own Orders while the Phase is open.
+    setData({ game, seats, members, phases, mine: myOrders[0] ?? null, submissions });
   }, [id]);
 
   useEffect(() => {
@@ -38,6 +56,39 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     }
   }
 
+  const phaseNow = data?.phases.find((p) => p.id === data.game.current_phase_id);
+  const mySeatNow = data?.seats.find((s) => s.user_id === userId);
+  const stateNow = phaseNow?.state_before as GameState | undefined;
+  const closed =
+    !data ||
+    !mySeatNow ||
+    data.game.status !== 'active' ||
+    data.game.paused ||
+    phaseNow?.resolved_at != null ||
+    (phaseNow ? new Date(phaseNow.deadline).getTime() <= Date.now() : true);
+  const myOrders = draft ?? data?.mine?.orders ?? noOrders;
+  const entry = useOrderEntry({
+    map: europe,
+    state: stateNow,
+    nation: mySeatNow?.nation ?? '',
+    orders: myOrders,
+    disabled: closed || !stateNow || !mySeatNow,
+    onChange: saveOrders,
+  });
+
+  // Orders are saved as they change, one request at a time; changing them withdraws a submission.
+  function saveOrders(orders: Order[]) {
+    if (!phaseNow) return;
+    const phaseId = phaseNow.id;
+    setDraft(orders);
+    setError('');
+    saving.current = saving.current
+      .then(() => games.saveOrders(phaseId, orders, false))
+      .then(() => load())
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setDraft(null));
+  }
+
   if (data === undefined) return <div aria-busy="true">{error || 'Loading…'}</div>;
   if (data === null) {
     return (
@@ -50,7 +101,9 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     );
   }
 
-  const { game, seats, members, phases } = data;
+  const { game, seats, members, phases, submissions } = data;
+  const submitted = new Map(submissions.map((x) => [x.seat_id, x.submitted]));
+  const iSubmitted = mySeatNow ? submitted.get(mySeatNow.id) === true : false;
   const isHost = game.host_id === userId;
   const names = new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '']));
   const mySeat = seats.find((s) => s.user_id === userId);
@@ -112,7 +165,14 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             aria-labelledby="tab-map"
             data-active={tab === 'map'}
           >
-            <Board map={europe} state={boardState} />
+            <Board
+              map={europe}
+              state={boardState}
+              highlights={entry.highlights}
+              marks={entry.marks}
+              onTap={mySeat && !closed ? entry.tap : undefined}
+            />
+            {mySeat && game.status === 'active' && entry.panel}
           </div>
           <div
             className="pane side-pane"
@@ -153,6 +213,12 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                     />
                     {nationName(europe.nations, s.nation)}: {who}
                     {s.user_id === userId && ' (you)'}
+                    {game.status === 'active' && s.user_id && (
+                      <strong data-submitted={submitted.get(s.id) === true}>
+                        {' '}
+                        {submitted.get(s.id) === true ? '· Submitted' : '· Waiting'}
+                      </strong>
+                    )}
                     {boardState && (
                       <small>
                         {' '}
@@ -178,7 +244,23 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               })}
             </ul>
             {game.status === 'active' && mySeat && (
-              <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+              <>
+                <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+                {!closed && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      act(async () => {
+                        await saving.current;
+                        if (phase) await games.setSubmitted(phase.id, !iSubmitted);
+                      })
+                    }
+                  >
+                    {iSubmitted ? 'Withdraw submission' : 'Submit Orders'}
+                  </button>
+                )}
+                {iSubmitted && <p>Your Orders are submitted.</p>}
+              </>
             )}
           </div>
         </div>
