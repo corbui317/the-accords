@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { configured, supabase } from './supabase';
 import { SignIn } from './SignIn';
 import { Home } from './Home';
+import { pendingInviteKey } from './games';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -27,5 +28,8 @@ export function App() {
     );
   }
   if (!ready) return <main aria-busy="true">Loading…</main>;
-  return session ? <Home session={session} /> : <SignIn />;
+  if (session) return <Home session={session} />;
+  const invite = /^\/join\/([\w-]+)$/.exec(window.location.pathname);
+  if (invite?.[1]) localStorage.setItem(pendingInviteKey, invite[1]);
+  return <SignIn />;
 }

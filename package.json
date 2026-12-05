@@ -15,7 +15,8 @@
     "test:e2e": "npm run test:e2e -w @accords/web",
     "db:start": "supabase start -x studio,imgproxy,vector,logflare",
     "db:reset": "supabase db reset",
-    "db:stop": "supabase stop"
+    "db:stop": "supabase stop",
+    "test:db": "vitest run -c vitest.db.config.ts"
   },
   "engines": {
     "node": ">=22"

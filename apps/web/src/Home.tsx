@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { GamesList } from './GamesList';
+import { GameScreen } from './GameScreen';
+import { Join } from './Join';
+import { NewGame } from './NewGame';
+import { pendingInviteKey } from './games';
+import { navigate, usePath } from './router';
 
 export function Home({ session }: { session: Session }) {
   const [name, setName] = useState<string | null>(null);
@@ -9,6 +15,16 @@ export function Home({ session }: { session: Session }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const userId = session.user.id;
+  const path = usePath();
+
+  // An invite link opened while signed out: carry on to it after sign-in.
+  useEffect(() => {
+    const code = localStorage.getItem(pendingInviteKey);
+    if (code) {
+      localStorage.removeItem(pendingInviteKey);
+      navigate(`/join/${code}`);
+    }
+  }, []);
 
   useEffect(() => {
     supabase
@@ -79,9 +95,17 @@ export function Home({ session }: { session: Session }) {
           Sign out
         </button>
       </header>
-      <h1>Your Games</h1>
-      <p>You are not in any Games yet.</p>
+      {route(path, userId)}
       {error && <p role="alert">{error}</p>}
     </main>
   );
+}
+
+function route(path: string, userId: string) {
+  const join = /^\/join\/([\w-]+)$/.exec(path);
+  if (join?.[1]) return <Join code={join[1]} />;
+  const game = /^\/games\/([\w-]+)$/.exec(path);
+  if (game?.[1]) return <GameScreen key={game[1]} id={game[1]} userId={userId} />;
+  if (path === '/new') return <NewGame />;
+  return <GamesList />;
 }

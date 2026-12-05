@@ -30,6 +30,7 @@ Then `npm run dev -w @accords/web` and open http://localhost:5173.
 | `npm run db:stop`                                                       | Stop local Supabase (only one project can run at a time)        |
 | `npm run dev -w @accords/web`                                           | Vite dev server on port 5173                                    |
 | `npm run build -w @accords/web`                                         | Typecheck and build to `apps/web/dist`                          |
+| `npm run test:db`                                                       | Game service scenario and RLS tests against local Supabase      |
 | `npm run test:e2e`                                                      | Playwright end-to-end tests (desktop and phone viewports)       |
 | `npm run typecheck && npm run lint && npm run format:check && npm test` | The other checks CI runs                                        |
 
@@ -60,3 +61,25 @@ The service role key is used only by tests (read from local Supabase) and by Edg
 - Display name: stored in `profiles.display_name`; a new Player is asked for one after first sign-in.
 - Google: the "Sign in with Google" button is always shown. It works once the Google provider is enabled with a client ID and secret. Production: `scripts/setup-wizard.sh` (stage 2) or the dashboard. Local: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in the environment before `npm run db:start` (the Google block in `supabase/config.jsonc` reads them), and add `http://127.0.0.1:54321/auth/v1/callback` as an authorised redirect URI on the Google OAuth client. Without them the button shows Supabase's error.
 - Two-factor (TOTP) is enabled in config; the enrolment screen comes in a later ticket.
+
+## The game service
+
+Every change to a Game goes through one Postgres function in `supabase/migrations`, called from the browser as an RPC. This is the pattern for every later ticket (Orders, resolution, Host tools, Draw votes):
+
+- Tables have row-level security with **read policies only**. Nothing writes a table directly (a test checks this). "Can read" is `is_game_member(game_id)`; use it in the policy of every new Game table, and use a stricter policy where secrecy needs it (Orders).
+- Each operation is `security definer`, `set search_path = ''`, takes `auth.uid()` as the caller, checks the rules, and `raise exception '<plain English>'` when the request is not allowed. Lock the Game row (`select ... for update`) when the operation depends on its status.
+- End each migration that adds functions by revoking `execute` from `public, anon` and granting it to `authenticated` (Postgres grants new functions to everyone by default).
+- `apps/web/src/game-service.ts` is the typed doorway: one method per function plus the reads RLS allows. Add a method there, then call it from screens and tests. Errors surface as `Error(message)`.
+- Operations that need the rules engine (resolving a Phase) cannot run inside Postgres. They will run in an Edge Function that calls `adjudicate` with the service role. The starting position is the one exception: `map_starts` holds a copy of each Map's `initialState`, and `test/map-starts.test.ts` fails if it drifts from the engine (add a migration replacing the row when a Map changes).
+
+Tables so far: `games` (Game Settings, status, invite code, current Phase), `game_members` (Players who joined, the Host included), `seats` (one per Nation; Player or Computer; `user_id` null means Civil Disorder once the Game starts), `phases` (Deadline, `state_before`, `results`), `map_starts`. A Seat is created per Nation at creation; Nations are dealt (random Games) or claimed (pick Games) and any member still without a Seat at start is dealt a free one. The invite is a column on `games` (`invite_code`), not a separate table.
+
+Operations so far: `create_game`, `game_preview` (what an invite link shows before joining), `join_game`, `claim_nation`, `start_game`.
+
+### Tests
+
+`npm run test:db` (needs `npm run db:start`) runs `apps/web/test/*.test.ts`: scenario tests that call the game service as different Players (`newPlayer()` in `test/support.ts` gives a signed-in client with only the anon key, like the browser) and RLS tests. Put new scenarios in `test/game-service.test.ts` and read-access checks in `test/rls.test.ts`.
+
+### Routes
+
+`/` Games list, `/new` create a Game, `/join/<invite code>` (works signed out: the code is kept through sign-in), `/games/<id>` lobby and, once started, the Game screen.
