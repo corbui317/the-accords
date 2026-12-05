@@ -1,0 +1,13 @@
+{
+  "name": "@accords/maps",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Maps for The Accords, each a single JSON data file.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@accords/engine": "*"
+  }
+}
