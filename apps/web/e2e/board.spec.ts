@@ -64,11 +64,10 @@ test('the Game screen draws the starting position with Nation colours from the M
     );
   }
 
-  // Labels are masked: font rendering differs between machines (it made CI fail), and the
-  // assertions above already check what the labels say.
+  // Labels are hidden (see support/screenshot.css): fonts render differently between machines.
   await expect(page.locator('.board')).toHaveScreenshot('starting-position.png', {
     maxDiffPixelRatio: 0.03,
-    mask: [page.locator('.board svg text')],
+    stylePath: new URL('./support/screenshot.css', import.meta.url).pathname,
   });
 });
 
