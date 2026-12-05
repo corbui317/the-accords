@@ -14,7 +14,7 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') as string;
 const asService = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
 
 type Seat = { id: string; nation: string; user_id: string | null };
-type OrderRow = { seat_id: string; orders: unknown[]; submitted: boolean };
+type OrderRow = { seat_id: string; orders: unknown[]; submitted: boolean; updated_at: string };
 
 async function rows<T>(table: string, query: string): Promise<T[]> {
   const res = await fetch(`${url}/rest/v1/${table}?${query}`, { headers: asService });
@@ -59,7 +59,7 @@ async function resolvePhase(phaseId: string): Promise<Outcome> {
 
   const [seats, saved] = await Promise.all([
     rows<Seat>('seats', `game_id=eq.${phase.game_id}&select=id,nation,user_id`),
-    rows<OrderRow>('orders', `phase_id=eq.${phase.id}&select=seat_id,orders,submitted`),
+    rows<OrderRow>('orders', `phase_id=eq.${phase.id}&select=seat_id,orders,submitted,updated_at`),
   ]);
   const byseat = new Map(saved.map((o) => [o.seat_id, o]));
   const pending = new Set(pendingNations(map, phase.state_before) as string[]);
@@ -98,6 +98,14 @@ async function resolvePhase(phaseId: string): Promise<Outcome> {
     p_next_state: nextState,
     p_played: played,
     p_missed: missed,
+    // What this decision was based on: resolve_phase refuses if either has changed since.
+    p_deadline: phase.deadline,
+    p_orders_count: saved.length,
+    p_orders_seen:
+      saved
+        .map((o) => o.updated_at)
+        .sort()
+        .at(-1) ?? null,
   });
   return next
     ? { phase_id: phase.id, resolved: true, next_phase_id: next }

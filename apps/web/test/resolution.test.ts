@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { parseOrder } from '@accords/engine';
+import { adjudicate, parseOrder } from '@accords/engine';
+import { europe } from '@accords/maps';
 import type { GameState } from '@accords/engine';
 import { admin, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './support';
 import { localSupabase } from '../e2e/support/local-supabase';
@@ -271,5 +272,58 @@ describe('a Phase nobody with a Player has anything to order in', () => {
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);
     const game = await t.ada.service.getGame(t.gameId);
     expect(game?.current_phase_id).not.toBe(t.phaseId);
+  });
+});
+
+describe('storing a result decided on stale information (review)', () => {
+  // What the Edge Function does: read, adjudicate, then commit with what it read.
+  async function decided(t: T) {
+    const { data: phase } = await admin().from('phases').select().eq('id', t.phaseId).single();
+    const { data: orders } = await admin().from('orders').select().eq('phase_id', t.phaseId);
+    const { results, nextState } = adjudicate(europe, phase.state_before, []);
+    const stamps = (orders ?? []).map((o) => o.updated_at as string).sort();
+    return {
+      p_phase: t.phaseId,
+      p_results: results,
+      p_next_state: nextState,
+      p_played: [],
+      p_missed: [],
+      p_deadline: phase.deadline as string,
+      p_orders_count: stamps.length,
+      p_orders_seen: stamps.length ? stamps[stamps.length - 1] : null,
+    };
+  }
+  const commit = async (args: object) => {
+    const { data, error } = await admin().rpc('resolve_phase', args);
+    if (error) throw error;
+    return data as string | null;
+  };
+
+  it('commits when nothing changed since it was read', async () => {
+    const t = await startedGame();
+    await t.ada.service.saveOrders(t.phaseId, [england('A lvp - yor')]);
+    expect(await commit(await decided(t))).not.toBeNull();
+  });
+
+  it('refuses when the Deadline was extended in the meantime', async () => {
+    const t = await startedGame();
+    const args = await decided(t);
+    await t.ada.service.extendDeadline(t.gameId, 30);
+    expect(await commit(args)).toBeNull();
+    expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
+  });
+
+  it('refuses when an Order was saved or changed in the meantime', async () => {
+    const t = await startedGame();
+    await t.ada.service.saveOrders(t.phaseId, [england('A lvp - yor')]);
+    const args = await decided(t);
+    await new Promise((r) => setTimeout(r, 20));
+    await t.ada.service.saveOrders(t.phaseId, [england('A lvp - wal')]);
+    expect(await commit(args)).toBeNull();
+
+    const fresh = await decided(t);
+    await t.bo.service.saveOrders(t.phaseId, [france('A par - bur')]);
+    expect(await commit(fresh)).toBeNull();
+    expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
   });
 });

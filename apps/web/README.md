@@ -111,7 +111,7 @@ Order entry in the app: tap one of your Units (blue outline), choose Hold / Move
 
 ### Resolving Phases
 
-The `resolve-phases` Edge Function (`supabase/functions/resolve-phases`) runs the engine's `adjudicate` and stores the outcome through the service-role-only `resolve_phase` function, which is idempotent per Phase (a second call returns null). It resolves a Phase when its Deadline has passed or every Seat with something to order has submitted (`pendingNations`); paused Games and finished Games are skipped. It needs the service role key as the bearer token and takes `{}` (look at every candidate Phase) or `{ "phase_id": "..." }`.
+The `resolve-phases` Edge Function (`supabase/functions/resolve-phases`) runs the engine's `adjudicate` and stores the outcome through the service-role-only `resolve_phase` function, which is idempotent per Phase (a second call returns null) and, under the Game lock, refuses (null) when the Deadline or the Orders have changed since the function read them. It resolves a Phase when its Deadline has passed or every Seat with something to order has submitted (`pendingNations`); paused Games and finished Games are skipped. It needs the service role key as the bearer token and takes `{}` (look at every candidate Phase) or `{ "phase_id": "..." }`.
 
 What wakes it: a pg_cron job (`resolve-phases`, every minute) and a trigger on `orders` when a Seat submits, both calling `poke_resolver()`, which posts to the URL in the `service_config` table (`resolver_url`, `resolver_key`) with pg_net. `supabase/seed.sql` sets those for local Supabase; production needs the same two rows (see `docs/setup.md`).
 
