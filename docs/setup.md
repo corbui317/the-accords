@@ -22,7 +22,7 @@ It has nine stages. Each one opens the right page, tells you what to click and a
 8. Scheduler key: you create the secret key named `scheduler` and paste it (hidden); the wizard stores it in Vault and sets `resolver_url`. With `psql` installed it connects to the hosted database with `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD`, sending the key on standard input only (never an argument, a file or the screen). Without `psql`, or if the connection fails (the direct database host is IPv6-only on some plans), it prints the SQL for the dashboard SQL editor with a placeholder. It comes before the functions on purpose.
 9. Deploy the functions: prints the three `functions deploy` commands with the right `verify_jwt` settings, then the reminder to turn the legacy keys off.
 
-Values are saved as you go to `.env.local` (git-ignored, mode 0600), so you can stop with Ctrl-C and re-run. Finished stages offer to be skipped; any stage can be skipped or redone. Secrets are typed hidden and never printed. Redoing stage 1 or 8 is safe (to rotate the key see "Deploy to production", step 7): `.env.local` entries are replaced, and the Vault secret is created or updated. Set `WIZARD_ENV_FILE` to use a different file.
+Values are saved as you go to `.env.local` (git-ignored, mode 0600), so you can stop with Ctrl-C and re-run. Finished stages offer to be skipped; any stage can be skipped or redone. Secrets are typed hidden and never printed. Redoing stage 1 or 8 is safe (to rotate the scheduler key, delete the old one first: "Deploy to production", step 7): `.env.local` entries are replaced, and the Vault secret is created or updated. Set `WIZARD_ENV_FILE` to use a different file.
 
 ## Manual fallback
 
@@ -88,10 +88,17 @@ The wizard's stages 7 (database), 8 (scheduler key) and 9 (functions) do steps 2
    supabase functions deploy send-notifications --no-verify-jwt
    ```
    `save-orders` keeps JWT verification on (Players' sign-in token). The other two are called by the database, check the `apikey` header against the project's secret keys themselves, and accept only a secret key (the `scheduler` one). Redeploy `resolve-phases` and `send-notifications` after creating or rotating the `scheduler` key, to be safe: it is not known whether a running function sees a new key without a redeploy.
-7. To rotate the key later (create a new secret key, then replace it; nothing else changes):
-   ```sql
-   select vault.update_secret((select id from vault.secrets where name = 'scheduler_key'), '<new key>');
-   ```
+7. To rotate the key later: key names are unique, so the new key cannot be named `scheduler` while the old one exists.
+   1. Delete the old key named `scheduler` (Project Settings, API Keys). Until the next two steps are done the database's calls are refused; that is fine.
+   2. Create a new secret key named `scheduler` and copy it.
+   3. Update Vault (SQL editor, or re-run wizard stage 8, which does the same):
+      ```sql
+      select vault.update_secret((select id from vault.secrets where name = 'scheduler_key'), '<new key>');
+      ```
+   4. Redeploy `resolve-phases` and `send-notifications` (step 6).
+
+   Phases resolve again within a minute; nothing else changes.
+
 8. Never add an `allow_password_sessions` or `push_sender` row to `service_config` in production. They exist only in the local seed: the first lets password sessions skip the second factor, the second turns real push sending off.
 9. Verify a Phase resolves (submit Orders in a test Game; it resolves within a minute), then turn the legacy API keys off in the dashboard (Project Settings, API Keys, Legacy anon, service_role API keys). That also kills any legacy key that was ever copied; it can be undone there if something was missed.
 
