@@ -1,12 +1,6 @@
 import { europe } from '@accords/maps';
-import {
-  adjudicate,
-  formatOrder,
-  parseOrder,
-  type GameState,
-  type Outcome,
-} from '../../src/index.js';
-import { orders, stateFrom, type StateSetup } from '../../src/testing.js';
+import { adjudicate, formatOrder, parseOrder, type GameState, type Outcome } from '@accords/engine';
+import { orders, stateFrom, type StateSetup } from '@accords/engine/testing';
 
 /** Plays one Phase on the Europe Map from a text setup and Orders in the short notation. */
 export function play(units: string, lines: string[], setup: StateSetup = {}) {
