@@ -167,6 +167,8 @@ describe('DATC 6.F convoys', () => {
     expect(r.dislodged()).toEqual([]);
   });
 
+  // Not restated yet: the DATC document could not be downloaded here, and these cases were
+  // not written from uncertain memory. Listed by number so the gap stays visible.
   it.todo('6.F.10 the unwanted alternative');
   it.todo('6.F.13 Pandin paradox');
   it.todo('6.F.14 Pandin extended paradox');

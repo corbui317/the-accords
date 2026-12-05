@@ -184,6 +184,8 @@ describe('DATC 6.H retreating', () => {
     expect(texts).toContain('F mao D');
   });
 
+  // Not restated yet: the DATC document could not be downloaded here, and these cases were
+  // not written from uncertain memory. Listed by number so the gap stays visible.
   it.todo('6.H.12 retreating when dislodged by an adjacent convoy while trying to do the same');
   it.todo('6.H.14 no retreat with Support in the movement phase (covered by the Support rules)');
 });

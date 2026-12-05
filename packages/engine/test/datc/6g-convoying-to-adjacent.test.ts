@@ -61,6 +61,8 @@ describe('DATC 6.G convoying to adjacent Provinces', () => {
     expect(r.outcome('A bel S A pic - bur')).toBe('succeeded');
   });
 
+  // Not restated yet: the DATC document could not be downloaded here, and these cases were
+  // not written from uncertain memory. Listed by number so the gap stays visible.
   it.todo('6.G.3 to 6.G.7 kidnapping with a disrupted convoy, swapping with intent');
   it.todo(
     '6.G.9 to 6.G.18 swapped or dislodged, double convoys and the two-units-in-one-area cases',
