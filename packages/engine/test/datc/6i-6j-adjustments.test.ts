@@ -92,6 +92,16 @@ describe('DATC 6.I building', () => {
     expect(r.outcome('build F ber')).toBe('invalid');
   });
 
+  it('ignores a coast named for a Fleet build in a Province without coasts, as a Move does', () => {
+    const r = adjust('england: A yor', 'england: lon, lvp, edi', ['england: build F lon/nc']);
+    expect(r.outcome('build F lon/nc')).toBe('succeeded');
+    expect(r.nextState.units.find((u) => u.province === 'lon')).toEqual({
+      nation: 'england',
+      type: 'fleet',
+      province: 'lon',
+    });
+  });
+
   it('6.B.14 a Fleet build in a two-coast Province must name a coast', () => {
     const r = adjust('russia: A gal, A ukr, A sil, F bla', 'russia: mos, war, sev, stp, rum', [
       'russia: build F stp',

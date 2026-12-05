@@ -205,7 +205,10 @@ export function adjudicateAdjustments(
         } else {
           builtHere.push(id);
           const unit: Unit = { nation, type, province: id };
-          if (type === 'fleet' && order.unit.coast !== undefined) unit.coast = order.unit.coast;
+          // As for Moves (ADR 0005), a coast only counts for a two-coast Province.
+          if (type === 'fleet' && ix.coasts(id).length > 0 && order.unit.coast !== undefined) {
+            unit.coast = order.unit.coast;
+          }
           built.push(unit);
           results.push({ order, outcome: 'succeeded' });
         }
