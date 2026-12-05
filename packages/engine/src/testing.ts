@@ -1,6 +1,6 @@
 import { parseOrder } from './notation.js';
 import { initialState } from './state.js';
-import type { GameState, MapData, Order, Unit } from './types.js';
+import type { DislodgedUnit, GameState, MapData, Order, Unit } from './types.js';
 
 export interface StateOptions {
   year?: number;
@@ -9,6 +9,13 @@ export interface StateOptions {
   /** Supply Center owners as text, for example "england: lon, lvp; france: par". */
   centers?: string;
   civilDisorder?: string[];
+  /**
+   * Units waiting to retreat, as text: "austria: A tri from ven, F adr from apu convoy". They
+   * are not part of the board. Standing Units come from the main text.
+   */
+  dislodged?: string;
+  /** Provinces left empty by a standoff, for a retreat Phase. */
+  standoffs?: string[];
 }
 
 function sections(text: string): [string, string][] {
@@ -50,6 +57,22 @@ export function stateFrom(map: MapData, text: string, options: StateOptions = {}
   if (options.season !== undefined) next.season = options.season;
   if (options.phase !== undefined) next.phase = options.phase;
   if (options.civilDisorder !== undefined) next.civilDisorder = options.civilDisorder;
+  if (options.standoffs !== undefined) next.standoffs = options.standoffs;
+  if (options.dislodged !== undefined) {
+    next.dislodged = [];
+    for (const [nation, list] of sections(options.dislodged)) {
+      for (const item of items(list)) {
+        const match = /^(.*?)\s+from\s+([a-z0-9_]+)(\s+convoy)?$/i.exec(item);
+        if (!match) throw new Error(`Expected "A prov from prov" but got "${item}"`);
+        const order = parseOrder(`${match[1]} H`, nation);
+        const unit: Unit = { nation, type: order.unit.type, province: order.unit.province };
+        if (order.unit.coast !== undefined) unit.coast = order.unit.coast;
+        const record: DislodgedUnit = { unit, from: match[2] as string };
+        if (match[3]) record.byConvoy = true;
+        next.dislodged.push(record);
+      }
+    }
+  }
   if (options.centers !== undefined) {
     next.centers = {};
     for (const [nation, list] of sections(options.centers)) {

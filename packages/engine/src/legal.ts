@@ -1,5 +1,6 @@
 import { indexOf, type MapIndex } from './map-index.js';
 import { canReach, checkOrder, seaRouteExists } from './order-check.js';
+import { retreatOptions } from './retreats.js';
 import type { GameState, MapData, Order, ProvinceId, Unit, UnitRef } from './types.js';
 
 function refOf(unit: Unit): UnitRef {
@@ -101,9 +102,25 @@ function ordersPhase(ix: MapIndex, state: GameState, unit: Unit): Order[] {
   return candidates.filter((order) => 'ok' in checkOrder(ix, state, unit, order));
 }
 
+function retreatsPhase(ix: MapIndex, state: GameState, unit: Unit): Order[] {
+  const record = state.dislodged.find(
+    (d) => d.unit.province === unit.province && d.unit.type === unit.type,
+  );
+  if (!record || state.civilDisorder.includes(unit.nation)) return [];
+  const here = refOf(record.unit);
+  const orders: Order[] = retreatOptions(ix, record, state.units, state.standoffs).map((d) =>
+    d.coast === undefined
+      ? { kind: 'retreat', nation: unit.nation, unit: here, to: d.province }
+      : { kind: 'retreat', nation: unit.nation, unit: here, to: d.province, toCoast: d.coast },
+  );
+  orders.push({ kind: 'disband', nation: unit.nation, unit: here });
+  return orders;
+}
+
 /** Every legal Order for a Unit in the current Phase. */
 export function legalOrders(map: MapData, state: GameState, unit: Unit): Order[] {
   const ix = indexOf(map);
   if (state.phase === 'orders') return ordersPhase(ix, state, unit);
+  if (state.phase === 'retreats') return retreatsPhase(ix, state, unit);
   return [];
 }
