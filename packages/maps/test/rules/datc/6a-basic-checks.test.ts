@@ -27,7 +27,23 @@ describe('DATC 6.A basic checks', () => {
     expect(r.at('kie')).toBe('F kie');
   });
 
-  it('6.A.5 a Move to its own Province by Convoy is invalid and the Unit still defends', () => {
+  it('6.A.5 a Move to its own Province with a Convoy', () => {
+    // The Move and the Support for it are impossible, so the Army holds, with no Support, and
+    // is dislodged by the supported German Fleet.
+    const r = play('england: F nth, A yor, A lvp; germany: F lon, A wal', [
+      'F nth C A yor - yor',
+      'A yor - yor',
+      'A lvp S A yor - yor',
+      'F lon - yor',
+      'A wal S F lon - yor',
+    ]);
+    expect(r.outcome('A yor - yor')).toBe('invalid');
+    expect(r.outcome('A lvp S A yor - yor')).toBe('invalid');
+    expect(r.dislodged()).toEqual(['yor']);
+    expect([r.nationAt('yor'), r.at('lvp'), r.at('wal')]).toEqual(['germany', 'A lvp', 'A wal']);
+  });
+
+  it('a Move to its own Province by Convoy is invalid and the Unit still defends with a Support to hold', () => {
     const r = play('england: F nth, A yor, A lvp; germany: F lon, A wal', [
       'F nth C A yor - yor',
       'A yor - yor via convoy',
@@ -49,6 +65,12 @@ describe('DATC 6.A basic checks', () => {
   });
 
   it('6.A.7 only Armies can be convoyed', () => {
+    const r = play('england: F lon, F nth', ['F lon - bel', 'F nth C A lon - bel']);
+    expect(r.outcome('F lon - bel')).toBe('invalid');
+    expect([r.at('lon'), r.at('nth'), r.at('bel')]).toEqual(['F lon', 'F nth', undefined]);
+  });
+
+  it('only Armies can be convoyed, with a Fleet ordered as the convoyed Unit', () => {
     const r = play('england: F lon, F nth', ['F lon - bel', 'F nth C F lon - bel']);
     expect(r.outcome('F lon - bel')).toBe('invalid');
     expect(r.outcome('F nth C F lon - bel')).toBe('invalid');
