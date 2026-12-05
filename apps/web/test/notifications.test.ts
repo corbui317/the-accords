@@ -126,6 +126,28 @@ describe('warning Seats before the Deadline', () => {
     expect(await kinds(t.ada)).toEqual(['new_phase', 'deadline_soon']);
   });
 
+  it('warns again about a new Deadline after the Host extends it or resumes the Game (review)', async () => {
+    const t = await setup(['ada']);
+    await waitFor('the new Phase notice', async () => (await kinds(t.ada)).length === 1);
+    await nearDeadline(t, 3);
+    await notifyNow();
+    expect(await kinds(t.ada)).toEqual(['new_phase', 'deadline_soon']);
+
+    await t.ada.service.extendDeadline(t.gameId, 10);
+    await notifyNow();
+    expect(await kinds(t.ada)).toEqual(['new_phase', 'deadline_soon', 'deadline_soon']);
+    const second = (await deliveriesTo(t.ada.id)).filter((d) => d.kind === 'deadline_soon')[1];
+    expect(second?.payload.body).toMatch(/ends in (12|13) minutes/);
+    await notifyNow();
+    expect(await kinds(t.ada)).toHaveLength(3);
+
+    await t.ada.service.setPaused(t.gameId, true);
+    await new Promise((r) => setTimeout(r, 1100));
+    await t.ada.service.setPaused(t.gameId, false);
+    await notifyNow();
+    expect(await kinds(t.ada)).toHaveLength(4);
+  });
+
   it('is quiet while the Deadline is still far off', async () => {
     const t = await setup(['ada'], 24 * 60);
     await waitFor('the new Phase notice', async () => (await kinds(t.ada)).length === 1);
