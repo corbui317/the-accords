@@ -68,6 +68,19 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.at('sil')).toBe('A sil');
   });
 
+  it('6.D.6 Support to hold is allowed for a convoying Fleet', () => {
+    const r = play('germany: A ber, F bal, F pru; russia: F lvn, F bot', [
+      'A ber - swe',
+      'F bal C A ber - swe',
+      'F pru S F bal',
+      'F lvn - bal',
+      'F bot S F lvn - bal',
+    ]);
+    expect(r.at('bal')).toBe('F bal');
+    expect(r.nationAt('bal')).toBe('germany');
+    expect(r.at('swe')).toBe('A swe');
+  });
+
   it('6.D.7 Support to hold cannot be given to a Unit that is moving', () => {
     const r = play('germany: F bal, F ber; russia: F lvn, F bot, F swe', [
       'F bal - swe',
@@ -80,6 +93,20 @@ describe('DATC 6.D supports and dislodges', () => {
     expect(r.at('bal')).toBe('F bal');
     expect(r.nationAt('bal')).toBe('russia');
     expect(r.dislodged()).toEqual(['bal']);
+  });
+
+  it('6.D.8 a failed convoyed Army cannot receive Support to hold', () => {
+    const r = play('austria: F ion, A ser, A alb; turkey: A gre, A bul', [
+      'F ion H',
+      'A ser S A alb - gre',
+      'A alb - gre',
+      'A gre - nap',
+      'A bul S A gre',
+    ]);
+    expect(r.outcome('A gre - nap')).toBe('dislodged');
+    expect(r.outcome('A bul S A gre')).toBe('failed');
+    expect(r.nationAt('gre')).toBe('austria');
+    expect(r.dislodged()).toEqual(['gre']);
   });
 
   it('6.D.9 Support to a Move cannot be given to a Unit that holds', () => {
@@ -266,8 +293,6 @@ describe('DATC 6.D supports and dislodges', () => {
 
   // The DATC document could not be downloaded in this environment, so these cases are
   // listed by number and left for a later pass rather than restated from uncertain memory.
-  it.todo('6.D.6 support to hold on a convoying Unit is allowed (needs Convoys)');
-  it.todo('6.D.8 a failed convoyed Army cannot receive Support to hold (needs Convoys)');
   it.todo(
     '6.D.16 convoying a Unit to dislodge a Unit of the same Nation is allowed (needs Convoys)',
   );

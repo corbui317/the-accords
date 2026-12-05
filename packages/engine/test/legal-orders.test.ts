@@ -77,3 +77,46 @@ describe('legalOrders against adjudicate', () => {
     }
   });
 });
+
+describe('legalOrders with Convoys', () => {
+  const setup = 'england: A lon, F nth, F eng; france: A bre, F mao; germany: A kie, F hel';
+
+  function legalFor(province: string): string[] {
+    const state = stateFrom(europe, setup);
+    const unit = state.units.find((u) => u.province === province);
+    if (!unit) throw new Error(`No Unit on ${province}`);
+    return legalOrders(europe, state, unit).map(formatOrder);
+  }
+
+  it('lists convoyed Moves for an Army that Fleets at sea could carry', () => {
+    const texts = legalFor('lon');
+    expect(texts).toContain('A lon - bel');
+    expect(texts).toContain('A lon - bre');
+    expect(texts).toContain('A lon - bel via convoy');
+    expect(texts).not.toContain('A lon - ven');
+  });
+
+  it('lists Convoy Orders for a Fleet at sea, for Armies of any Nation', () => {
+    const texts = legalFor('nth');
+    expect(texts).toContain('F nth C A lon - bel');
+    expect(texts).toContain('F nth C A kie - lon');
+  });
+
+  it('lists no Convoy Orders for a Fleet in port', () => {
+    const state = stateFrom(europe, 'england: A lon, F lvp, F nth');
+    const unit = state.units.find((u) => u.province === 'lvp');
+    if (!unit) throw new Error('no unit');
+    expect(legalOrders(europe, state, unit).some((o) => o.kind === 'convoy')).toBe(false);
+  });
+
+  it('only lists Orders that adjudicate accepts', () => {
+    const state = stateFrom(europe, setup);
+    for (const unit of state.units) {
+      for (const order of legalOrders(europe, state, unit)) {
+        const { results } = adjudicate(europe, state, [order]);
+        const result = results.orders.find((r) => !r.implicit && r.order === order);
+        expect(result?.outcome, `${formatOrder(order)}: ${result?.reason}`).not.toBe('invalid');
+      }
+    }
+  });
+});
