@@ -75,3 +75,23 @@ test('a signed-in session that counts as Google-equivalent is never asked for a 
   await expect(page.getByRole('heading', { name: 'Set up a second factor' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Enter your code' })).toHaveCount(0);
 });
+
+test('a failed check of the session is retried, not mistaken for a missing second factor (review)', async ({
+  page,
+}) => {
+  // The server is unreachable or erroring when the app asks whether the session may play.
+  let failing = true;
+  await page.route('**/rest/v1/rpc/session_ok', (route) =>
+    failing
+      ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"down"}' })
+      : route.continue(),
+  );
+  await testSignIn(page, uniqueEmail('flaky'));
+  await expect(page.getByRole('alert')).toContainText(/could not check/i);
+  await expect(page.getByRole('heading', { name: 'Set up a second factor' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Enter your code' })).toHaveCount(0);
+
+  failing = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByLabel('Display name')).toBeVisible();
+});

@@ -4,20 +4,29 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 
 type Status =
-  { kind: 'checking' } | { kind: 'ok' } | { kind: 'enrol' } | { kind: 'code'; factorId: string };
+  | { kind: 'checking' }
+  | { kind: 'ok' }
+  | { kind: 'unreachable' }
+  | { kind: 'enrol' }
+  | { kind: 'code'; factorId: string };
 
 // Lets a session through only when the server says it may play (see the second_factor migration):
 // Google sign-ins and sessions that entered a code pass; an email-link session is asked to enrol an
 // authenticator app, or to enter its code when it already has one.
 export function SecondFactorGate({ session, children }: { session: Session; children: ReactNode }) {
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setStatus({ kind: 'checking' });
     (async () => {
       const probe = await supabase.rpc('session_ok');
       let next: Status = { kind: 'ok' };
-      if (probe.error) {
+      if (probe.error && probe.status !== 403) {
+        // The server did not answer properly (network, 5xx): that says nothing about the factor.
+        next = { kind: 'unreachable' };
+      } else if (probe.error) {
         const factors = await supabase.auth.mfa.listFactors();
         const verified = factors.data?.totp[0]; // listFactors only returns verified factors in `totp`
         next = verified ? { kind: 'code', factorId: verified.id } : { kind: 'enrol' };
@@ -28,9 +37,20 @@ export function SecondFactorGate({ session, children }: { session: Session; chil
       cancelled = true;
     };
     // A new token means the assurance level may have changed (code entered, factor removed).
-  }, [session.access_token]);
+  }, [session.access_token, attempt]);
 
   if (status.kind === 'checking') return <main aria-busy="true">Loading…</main>;
+  if (status.kind === 'unreachable') {
+    return (
+      <main>
+        <p role="alert">We could not check your sign-in just now. Check your connection.</p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </button>
+        <SignOut />
+      </main>
+    );
+  }
   if (status.kind === 'enrol') return <EnrolScreen />;
   if (status.kind === 'code') return <CodeScreen factorId={status.factorId} />;
   return <>{children}</>;
