@@ -19,14 +19,22 @@ export function unitAnchor(art: MapArt, unit: Unit) {
   return (unit.coast && art.units[`${unit.province}/${unit.coast}`]) || art.units[unit.province];
 }
 
-export type Highlight = 'mine' | 'selected' | 'target' | 'picked';
-export type Mark = { kind: 'move' | 'support' | 'convoy'; from: string; to: string };
+export type Highlight = 'mine' | 'selected' | 'target' | 'picked' | 'dislodged' | 'standoff';
+export type Mark = {
+  kind: 'move' | 'support' | 'convoy';
+  from: string;
+  to: string;
+  /** Set when showing results: the Order did not work. */
+  failed?: boolean;
+};
 
 const highlightStroke: Record<Highlight, string> = {
   mine: '#2b6cb0',
   selected: '#c05621',
   target: '#2f855a',
   picked: '#805ad5',
+  dislodged: '#c53030',
+  standoff: '#dd6b20',
 };
 
 export function Board({
@@ -75,6 +83,20 @@ export function Board({
           aria-label={`${map.name} Map`}
           data-testid="board"
         >
+          <defs>
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="4"
+              markerHeight="4"
+              orient="auto-start-reverse"
+              markerUnits="strokeWidth"
+            >
+              <path d="M0 0L10 5L0 10Z" fill="context-stroke" />
+            </marker>
+          </defs>
           <g>
             {map.provinces.map((p) => {
               const owner = state.supplyCenters[p.id];
@@ -156,13 +178,24 @@ export function Board({
                   y1={a.y}
                   x2={b.x}
                   y2={b.y}
-                  stroke={m.kind === 'move' ? '#111' : m.kind === 'support' ? '#2f855a' : '#2b6cb0'}
+                  stroke={
+                    m.failed
+                      ? '#c53030'
+                      : m.kind === 'move'
+                        ? '#111'
+                        : m.kind === 'support'
+                          ? '#2f855a'
+                          : '#2b6cb0'
+                  }
                   strokeWidth={4}
                   strokeDasharray={m.kind === 'move' ? undefined : '8 6'}
                   strokeLinecap="round"
+                  markerEnd={m.kind === 'move' ? 'url(#arrow)' : undefined}
+                  opacity={m.failed ? 0.8 : 1}
                   data-mark={m.kind}
                   data-from={m.from}
                   data-to={m.to}
+                  data-failed={m.failed === undefined ? undefined : String(m.failed)}
                 />
               );
             })}

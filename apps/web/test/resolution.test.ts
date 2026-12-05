@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseOrder } from '@accords/engine';
 import type { GameState } from '@accords/engine';
-import { admin, inviteCode, newPlayer } from './support';
+import { admin, inviteCode, newPlayer, passDeadline, resolveNow } from './support';
 import { localSupabase } from '../e2e/support/local-supabase';
 
 const england = (text: string) => parseOrder(text, 'england');
@@ -29,27 +29,6 @@ async function startedGame() {
   const seats = await ada.service.listSeats(gameId);
   const seatOf = (nation: string) => seats.find((s) => s.nation === nation)?.id as string;
   return { ada, bo, cy, gameId, phaseId, seatOf };
-}
-
-// The server-side resolve entry point, called the way the scheduled job calls it.
-async function resolveNow(phaseId?: string) {
-  const { url, serviceRoleKey } = localSupabase();
-  const res = await fetch(`${url}/functions/v1/resolve-phases`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(phaseId ? { phase_id: phaseId } : {}),
-  });
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { outcomes: { resolved: boolean; reason?: string }[] }).outcomes;
-}
-
-// Simulates the Deadline passing.
-async function passDeadline(phaseId: string) {
-  const { error } = await admin()
-    .from('phases')
-    .update({ deadline: new Date(Date.now() - 1000).toISOString() })
-    .eq('id', phaseId);
-  if (error) throw error;
 }
 
 async function waitFor<T>(what: string, check: () => Promise<T | false>, ms = 15_000): Promise<T> {
@@ -211,10 +190,11 @@ describe('resolving early', () => {
 
   it('is not held up by a Seat that withdrew its submission', async () => {
     const t = await startedGame();
+    // Never everyone at once: the moment the last Seat submits, the server may resolve the Phase.
     await t.ada.service.setSubmitted(t.phaseId, true);
-    await t.bo.service.setSubmitted(t.phaseId, true);
     await t.cy.service.setSubmitted(t.phaseId, true);
     await t.cy.service.setSubmitted(t.phaseId, false);
+    await t.bo.service.setSubmitted(t.phaseId, true);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: false, reason: 'not ready' }]);
   });
 });

@@ -1,3 +1,4 @@
+import { expect } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { gameService } from '../src/game-service';
@@ -42,4 +43,25 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
   const game = await host.service.getGame(gameId);
   if (!game) throw new Error('Host cannot see their Game');
   return game.invite_code;
+}
+
+// The server-side resolve entry point, called the way the scheduled job calls it.
+export async function resolveNow(phaseId?: string) {
+  const { url, serviceRoleKey } = localSupabase();
+  const res = await fetch(`${url}/functions/v1/resolve-phases`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(phaseId ? { phase_id: phaseId } : {}),
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { outcomes: { resolved: boolean; reason?: string }[] }).outcomes;
+}
+
+// Simulates the Deadline passing.
+export async function passDeadline(phaseId: string) {
+  const { error } = await admin()
+    .from('phases')
+    .update({ deadline: new Date(Date.now() - 1000).toISOString() })
+    .eq('id', phaseId);
+  if (error) throw error;
 }

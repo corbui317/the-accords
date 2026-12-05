@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { europe } from '@accords/maps';
-import type { GameState, Order } from '@accords/engine';
+import { formatOrder } from '@accords/engine';
+import type { GameState, Order, Results } from '@accords/engine';
 import type { GameRow, MemberRow, OrdersRow, PhaseRow, SeatRow, Submission } from './game-service';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
@@ -8,6 +9,7 @@ import { Countdown } from './Countdown';
 import { supabase } from './supabase';
 import { Link } from './Link';
 import { useOrderEntry } from './OrderPanel';
+import { resultHighlights, resultMarks, sortPhases } from './history';
 
 type Loaded = {
   game: GameRow;
@@ -25,6 +27,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'map' | 'game'>('map');
+  const [viewId, setViewId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
@@ -144,7 +147,16 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const names = new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '']));
   const mySeat = seats.find((s) => s.user_id === userId);
   const phase = phases.find((p) => p.id === game.current_phase_id);
-  const boardState = phase?.state_before as GameState | undefined;
+  // History: any past Phase can be shown with everyone's Orders and what became of them.
+  const played = sortPhases(phases);
+  const viewIndex = played.findIndex((p) => p.id === (viewId ?? phase?.id));
+  const viewed = played[viewIndex] ?? phase;
+  const past = viewed !== undefined && viewed.id !== phase?.id;
+  const shown = viewed?.resolved_at ? (viewed.results as Results | null) : null;
+  const boardState = viewed?.state_before as GameState | undefined;
+  const phaseTitle = (p: PhaseRow) => `${seasonName[p.season]} ${p.year}, ${p.kind}`;
+  const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
+  const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
   const active = game.status !== 'lobby' && boardState !== undefined;
 
   return (
@@ -201,14 +213,44 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             aria-labelledby="tab-map"
             data-active={tab === 'map'}
           >
+            {played.length > 1 && (
+              <nav className="history" aria-label="History">
+                <button
+                  type="button"
+                  disabled={viewIndex <= 0}
+                  onClick={() => setViewId(played[viewIndex - 1]?.id ?? null)}
+                >
+                  ◀ Earlier
+                </button>
+                <span aria-live="polite">
+                  Viewing {viewed && phaseTitle(viewed)}
+                  {past ? ' (past)' : ''}
+                </span>
+                <button
+                  type="button"
+                  disabled={viewIndex < 0 || viewIndex >= played.length - 1}
+                  onClick={() => {
+                    const next = played[viewIndex + 1];
+                    setViewId(next && next.id !== phase?.id ? next.id : null);
+                  }}
+                >
+                  Later ▶
+                </button>
+                {past && (
+                  <button type="button" className="quiet" onClick={() => setViewId(null)}>
+                    Back to now
+                  </button>
+                )}
+              </nav>
+            )}
             <Board
               map={europe}
               state={boardState}
-              highlights={entry.highlights}
-              marks={entry.marks}
-              onTap={mySeat && !closed ? entry.tap : undefined}
+              highlights={mapHighlights}
+              marks={mapMarks}
+              onTap={mySeat && !closed && !past ? entry.tap : undefined}
             />
-            {mySeat && game.status === 'active' && entry.panel}
+            {mySeat && game.status === 'active' && !past && entry.panel}
           </div>
           <div
             className="pane side-pane"
@@ -217,7 +259,34 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             aria-labelledby="tab-game"
             data-active={tab === 'game'}
           >
-            {phase && (
+            {past && shown && (
+              <section aria-label="Results">
+                <h2>Results: {phaseTitle(viewed)}</h2>
+                <ul className="results">
+                  {shown.orders
+                    .filter((r) => !r.implicit)
+                    .map((r, i) => (
+                      <li key={i} data-outcome={r.outcome}>
+                        <span
+                          className="swatch"
+                          aria-hidden="true"
+                          style={{
+                            background: europe.nations.find((n) => n.id === r.order.nation)?.color,
+                          }}
+                        />
+                        {formatOrder(r.order)}: <strong>{r.outcome}</strong>
+                        {r.reason ? <small> ({r.reason})</small> : null}
+                      </li>
+                    ))}
+                </ul>
+                {shown.orders.some((r) => r.implicit) && (
+                  <p>
+                    <small>Units with no Orders held.</small>
+                  </p>
+                )}
+              </section>
+            )}
+            {phase && !past && (
               <>
                 <p>
                   {seasonName[phase.season]} {phase.year}, {phase.kind} Phase.
