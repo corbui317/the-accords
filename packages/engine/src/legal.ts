@@ -40,6 +40,10 @@ function convoyDestinations(ix: MapIndex, state: GameState, army: Unit): Provinc
 }
 
 function ordersPhase(ix: MapIndex, state: GameState, unit: Unit): Order[] {
+  const onBoard = state.units.some(
+    (u) => u.nation === unit.nation && u.province === unit.province && u.type === unit.type,
+  );
+  if (!onBoard || state.civilDisorder.includes(unit.nation)) return [];
   const nation = unit.nation;
   const here = refOf(unit);
   const candidates: Order[] = [{ kind: 'hold', nation, unit: here }];
