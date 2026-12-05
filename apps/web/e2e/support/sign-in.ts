@@ -6,7 +6,7 @@ export function uniqueEmail(label: string): string {
   return `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
 }
 
-// Test-only sign-in: creates the user with the service role key (which the app never has), signs in
+// Test-only sign-in: creates the user with the secret key (which the app never has), signs in
 // with a password, and hands the browser that session. Password sessions count as fully signed in
 // only on local Supabase (`allow_password_sessions` in supabase/seed.sql), standing in for a Google
 // sign-in. Email-link sign-ins, which need a second factor, are tested in second-factor.spec.ts.
@@ -15,12 +15,12 @@ export async function testSignIn(
   email: string,
   baseURL = 'http://localhost:4173',
 ): Promise<void> {
-  const { url, anonKey, serviceRoleKey } = localSupabase();
+  const { url, publishableKey, secretKey } = localSupabase();
   const password = 'test-password-1234';
-  const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false } });
+  const admin = createClient(url, secretKey, { auth: { persistSession: false } });
   const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error && !/already/i.test(created.error.message)) throw created.error;
-  const client = createClient(url, anonKey, { auth: { persistSession: false } });
+  const client = createClient(url, publishableKey, { auth: { persistSession: false } });
   const { data, error } = await client.auth.signInWithPassword({ email, password });
   if (error) throw error;
   const key = `sb-${new URL(url).hostname.split('.')[0] ?? ''}-auth-token`;

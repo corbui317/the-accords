@@ -232,7 +232,7 @@ SB_DASH="https://supabase.com/dashboard"
 
 stage_supabase() {
   stage "Supabase: account, project and keys"
-  gate SUPABASE_PROJECT_REF VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN || return 0
+  gate SUPABASE_PROJECT_REF VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY SUPABASE_DB_PASSWORD SUPABASE_ACCESS_TOKEN || return 0
 
   say "Supabase holds the database, sign-in and the server functions."
   open_url "$SB_DASH/sign-up"
@@ -256,13 +256,10 @@ stage_supabase() {
   write_env VITE_SUPABASE_URL "https://${SUPABASE_PROJECT_REF}.supabase.co"
 
   open_url "$SB_DASH/project/${SUPABASE_PROJECT_REF}/settings/api-keys"
-  note "Supabase is moving to 'publishable' and 'secret' keys. The Accords uses the classic names:"
-  step "Open the 'Legacy API keys' tab. Copy the 'anon' 'public' key."
-  ask VITE_SUPABASE_ANON_KEY "Paste the anon key (public):"
-  write_env VITE_SUPABASE_ANON_KEY "$VITE_SUPABASE_ANON_KEY"
-  step "On the same tab, click Reveal on the 'service_role' key and copy it. Keep it private."
-  ask_secret SUPABASE_SERVICE_ROLE_KEY "Paste the service_role key:"
-  write_env SUPABASE_SERVICE_ROLE_KEY "$SUPABASE_SERVICE_ROLE_KEY"
+  step "On the 'Publishable key and secret keys' tab, copy the publishable key (starts with sb_publishable_)."
+  ask VITE_SUPABASE_PUBLISHABLE_KEY "Paste the publishable key:"
+  write_env VITE_SUPABASE_PUBLISHABLE_KEY "$VITE_SUPABASE_PUBLISHABLE_KEY"
+  note "The Accords never uses the legacy Supabase keys. No secret key is saved on this computer."
 
   open_url "$SB_DASH/account/tokens"
   step "Generate new token. Name: the-accords-ci. Copy it now, it is shown once."
@@ -388,7 +385,7 @@ stage_vercel() {
   step "Framework Preset: Vite."
   step "Environment Variables: add these three (leave Production and Preview ticked):"
   say "    VITE_SUPABASE_URL        = $(need VITE_SUPABASE_URL)"
-  say "    VITE_SUPABASE_ANON_KEY   = $(need VITE_SUPABASE_ANON_KEY)"
+  say "    VITE_SUPABASE_PUBLISHABLE_KEY = $(need VITE_SUPABASE_PUBLISHABLE_KEY)"
   say "    VITE_VAPID_PUBLIC_KEY    = $(need VITE_VAPID_PUBLIC_KEY)"
   note "These three are public by design (they end up in the browser). Nothing secret goes in Vercel."
   step "Click Deploy. The first build may fail until the web app lands in milestone 2; that is expected."
@@ -403,8 +400,8 @@ stage_write() {
   gate || return 0
   local k ref tmp missing=()
   say "$ENV_FILE already holds everything captured so far (git-ignored)."
-  for k in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_VAPID_PUBLIC_KEY \
-           SUPABASE_SERVICE_ROLE_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT \
+  for k in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_VAPID_PUBLIC_KEY \
+           VAPID_PRIVATE_KEY VAPID_SUBJECT \
            GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET \
            SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD; do
     have "$k" || missing+=("$k")
@@ -421,7 +418,7 @@ stage_write() {
   done
 
   say "Supabase Edge Function secrets (VAPID_PRIVATE_KEY, VAPID_SUBJECT):"
-  note "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided to Edge Functions automatically."
+  note "SUPABASE_URL and the project's secret keys (SUPABASE_SECRET_KEYS) are provided to Edge Functions automatically."
   ref=$(need SUPABASE_PROJECT_REF)
   if have VAPID_PRIVATE_KEY VAPID_SUBJECT SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN && command -v supabase >/dev/null 2>&1; then
     tmp=$(umask 077; mktemp)

@@ -17,8 +17,8 @@ async function openGameTab(page: Page) {
 
 // Plays a Phase out as the scheduled job would once its Deadline has passed.
 async function resolveCurrentPhase(gameName: string) {
-  const { url, serviceRoleKey } = localSupabase();
-  const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false } });
+  const { url, secretKey } = localSupabase();
+  const admin = createClient(url, secretKey, { auth: { persistSession: false } });
   const { data: game } = await admin
     .from('games')
     .select('current_phase_id')
@@ -31,7 +31,7 @@ async function resolveCurrentPhase(gameName: string) {
     .eq('id', phaseId);
   await fetch(`${url}/functions/v1/resolve-phases`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ phase_id: phaseId }),
   });
   await expect

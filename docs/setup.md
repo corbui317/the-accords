@@ -12,7 +12,7 @@ Run it from a terminal with `bash`, `node`/`npx` and (recommended) the `gh` CLI 
 
 It has six stages. Each one opens the right page, tells you what to click and asks you to paste the value back:
 
-1. Supabase: account, project, project ref, URL, anon key, service role key, database password, personal access token.
+1. Supabase: account, project, project ref, URL, publishable key, database password, personal access token.
 2. Google sign-in: Google Cloud project, consent screen (External, Testing, friends as test users), OAuth client with the Supabase callback URL `https://<ref>.supabase.co/auth/v1/callback`, then enabling Google in Supabase and setting the Site URL and Redirect URLs (`http://localhost:5173` and your Vercel domain).
 3. Email sign-in and two-factor: reminders only (the built-in mailer is rate-limited; add custom SMTP before real play) and enabling TOTP (email-link Players must enrol an authenticator app; Google sign-ins skip it). Do not add an `allow_password_sessions` row to `service_config` in production: it exists only in the local seed and would let password sessions skip the second factor.
 4. Web Push: generates VAPID keys with `npx web-push generate-vapid-keys` and asks for `VAPID_SUBJECT` (`mailto:you@example.com`).
@@ -41,12 +41,12 @@ This list is the single source of truth for variable names. Code and the wizard 
 Browser (Vite, public):
 
 - `VITE_SUPABASE_URL`: the Supabase project URL
-- `VITE_SUPABASE_ANON_KEY`: the Supabase anon (publishable) key
+- `VITE_SUPABASE_PUBLISHABLE_KEY`: the Supabase publishable key (`sb_publishable_...`)
 - `VITE_VAPID_PUBLIC_KEY`: Web Push public key
 
 Server only (Supabase Edge Function secrets, never in the browser bundle):
 
-- `SUPABASE_SERVICE_ROLE_KEY` (Edge Functions get `SUPABASE_URL` and this automatically on Supabase)
+- No Supabase secret key is stored in `.env.local`: Edge Functions get `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS` and `SUPABASE_SECRET_KEYS` from Supabase, and the database's `scheduler` key lives in Vault (see below)
 - `VAPID_PRIVATE_KEY`: Web Push private key
 - `VAPID_SUBJECT`: `mailto:` contact for Web Push
 
@@ -64,16 +64,18 @@ Local development uses `supabase start` (Docker) and a git-ignored `.env.local`;
 
 ## Scheduled Phase resolution (production)
 
-A cron job (pg_cron, created by the migrations) calls the `resolve-phases` Edge Function every minute through pg_net. The database must know where the function is. Run once in the Supabase SQL editor (replace the project ref and service role key):
+A cron job (pg_cron, created by the migrations) calls the `resolve-phases` Edge Function every minute through pg_net. The database must know where the function is. Create a secret API key named `scheduler` (Project Settings, API Keys, Create new secret key), then run once in the Supabase SQL editor (replace the project ref and key):
 
 ```sql
 insert into public.service_config (key, value) values
-  ('resolver_url', 'https://<project-ref>.supabase.co/functions/v1/resolve-phases'),
-  ('resolver_key', '<service role key>')
+  ('resolver_url', 'https://<project-ref>.supabase.co/functions/v1/resolve-phases')
 on conflict (key) do update set value = excluded.value;
+select vault.create_secret('<scheduler secret key>', 'scheduler_key');
 ```
 
-Until this is done Phases only resolve when something calls the function directly. Deploy the function with `supabase functions deploy resolve-phases --no-verify-jwt`.
+To replace the key later: `select vault.update_secret((select id from vault.secrets where name = 'scheduler_key'), '<new key>');`. The database sends it on the `apikey` header; `resolve-phases` and `send-notifications` accept only that key (they are deployed with `--no-verify-jwt`; `save-orders` keeps JWT verification on).
+
+Until this is done Phases only resolve when something calls the function directly.
 
 ## Notifications (production)
 
@@ -84,4 +86,4 @@ supabase secrets set VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:you@example.com 
 supabase functions deploy send-notifications --no-verify-jwt
 ```
 
-`VITE_VAPID_PUBLIC_KEY` goes in the Vercel project (Production and Preview) and must be the public half of the same key pair (`npx web-push generate-vapid-keys` makes both). The scheduled job and the "new Phase" trigger reach `send-notifications` through the same `resolver_url` / `resolver_key` rows as Phase resolution, so nothing more is needed once those are set. Do not add a `push_sender` row to `service_config` in production: it exists only in the local seed and turns real sending off.
+`VITE_VAPID_PUBLIC_KEY` goes in the Vercel project (Production and Preview) and must be the public half of the same key pair (`npx web-push generate-vapid-keys` makes both). The scheduled job and the "new Phase" trigger reach `send-notifications` through the same `resolver_url` row and Vault `scheduler_key` as Phase resolution, so nothing more is needed once those are set. Do not add a `push_sender` row to `service_config` in production: it exists only in the local seed and turns real sending off.

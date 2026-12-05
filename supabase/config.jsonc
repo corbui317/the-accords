@@ -462,9 +462,10 @@
     },
   },
 
-  // The Edge Function that saves Orders checks the caller's token itself.
+  // Save Orders is called by Players: Supabase checks their sign-in token. The other two are called by
+  // the database with a secret key on `apikey`, which they check themselves (_shared/keys.ts).
   "functions": {
-    "save-orders": { "verify_jwt": false },
+    "save-orders": { "verify_jwt": true },
     "resolve-phases": { "verify_jwt": false },
     "send-notifications": { "verify_jwt": false },
   },

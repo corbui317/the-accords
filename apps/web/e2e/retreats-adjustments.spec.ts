@@ -40,10 +40,9 @@ async function setPosition(
   kind: 'retreats' | 'adjustments',
   change: (state: State) => Partial<State>,
 ) {
-  const { url, serviceRoleKey } = localSupabase();
+  const { url, secretKey } = localSupabase();
   const headers = {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
+    apikey: secretKey,
     'Content-Type': 'application/json',
   };
   const got = await fetch(`${url}/rest/v1/phases?game_id=eq.${gameId}&select=id,state_before`, {

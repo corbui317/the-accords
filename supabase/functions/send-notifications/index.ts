@@ -1,15 +1,17 @@
 // Sends the notifications that are due: "a new Phase has started" and "the Deadline is near and
-// you have not submitted". Service-role bearer only; woken by the database (a new Phase, and a
+// you have not submitted". Secret key on `apikey` only; woken by the database (a new Phase, and a
 // scheduled job every minute). Idempotent: each (Phase, Seat, kind) is claimed before sending.
 // Plain fetch plus _shared/webpush.ts (Web Crypto): no npm imports, so it boots offline.
 // Sending is real Web Push signed with VAPID_PRIVATE_KEY and VAPID_SUBJECT, unless the database
 // row service_config.push_sender is 'fake' (local seed only): then each push is only recorded.
 import { pendingNations, maps } from '../_shared/rules.js';
+import { fromScheduler, serverKey } from '../_shared/keys.ts';
 import { sendWebPush, vapidPublicKey } from '../_shared/webpush.ts';
 
 const url = Deno.env.get('SUPABASE_URL') as string;
-const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') as string;
-const asService = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+const serviceKey = serverKey(Deno.env.toObject());
+// Secret keys are not JWTs: they go on `apikey` only, never as a bearer token.
+const asService = { apikey: serviceKey };
 const json = { ...asService, 'Content-Type': 'application/json' };
 
 type Candidate = {
@@ -139,8 +141,7 @@ async function run() {
 
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return Response.json({ error: 'Use POST' }, { status: 405 });
-  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '');
-  if (!serviceKey || token !== serviceKey)
+  if (!fromScheduler(req, Deno.env.toObject()))
     return Response.json({ error: 'Not allowed' }, { status: 401 });
   try {
     return Response.json(await run());

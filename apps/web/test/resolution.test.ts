@@ -3,7 +3,6 @@ import { adjudicate, parseOrder } from '@accords/engine';
 import { europe } from '@accords/maps';
 import type { GameState } from '@accords/engine';
 import { admin, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './support';
-import { localSupabase } from '../e2e/support/local-supabase';
 
 const england = (text: string) => parseOrder(text, 'england');
 const france = (text: string) => parseOrder(text, 'france');
@@ -138,16 +137,8 @@ describe('resolving a Phase at its Deadline', () => {
   });
 
   it('rejects callers that are not the server', async () => {
-    const { url, anonKey } = localSupabase();
-    const asPlayer = await t.ada.client.auth.getSession();
-    for (const key of [anonKey, asPlayer.data.session?.access_token ?? '']) {
-      const res = await fetch(`${url}/functions/v1/resolve-phases`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phase_id: t.phaseId }),
-      });
-      expect(res.status).toBe(401);
-    }
+    // Who may call the function (no key, wrong key, a Player, the publishable key) is tested for
+    // both scheduled functions in scheduler-key.test.ts.
     await expect(
       t.ada.client.rpc('resolve_phase', {
         p_phase: t.phaseId,

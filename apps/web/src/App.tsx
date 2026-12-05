@@ -23,7 +23,7 @@ export function App() {
       <main>
         <h1>The Accords</h1>
         <p role="alert">
-          VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are not set. See apps/web/README.md.
+          VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY are not set. See apps/web/README.md.
         </p>
       </main>
     );

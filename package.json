@@ -13,8 +13,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e": "npm run test:e2e -w @accords/web",
-    "db:start": "supabase start -x studio,imgproxy,vector,logflare",
-    "db:reset": "supabase db reset",
+    "db:start": "supabase start -x studio,imgproxy,vector,logflare && node scripts/local-scheduler-key.mjs",
+    "db:reset": "supabase db reset && node scripts/local-scheduler-key.mjs",
     "db:stop": "supabase stop",
     "test:db": "vitest run -c vitest.db.config.ts",
     "build:functions": "node scripts/build-functions.mjs"
