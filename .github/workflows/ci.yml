@@ -34,7 +34,8 @@ jobs:
       - run: npx playwright install --with-deps --no-shell chromium
       - run: npm run db:start
       - run: npm run test:db
-      - run: npm run test:e2e
+      - if: ${{ !cancelled() }}
+        run: npm run test:e2e
       - if: always()
         run: npm run db:stop
       - if: failure()
