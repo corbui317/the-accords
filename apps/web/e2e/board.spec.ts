@@ -64,6 +64,7 @@ test('the Game screen draws the starting position with Nation colours from the M
     );
   }
 
+  console.log('DBG', info.project.name, JSON.stringify(await page.evaluate(() => { const s = document.querySelector('.board-scroll') as HTMLElement; const b = document.querySelector('.board') as HTMLElement; return { st: s.scrollTop, sl: s.scrollLeft, sh: s.scrollHeight, ch: s.clientHeight, cw: s.clientWidth, sw: s.scrollWidth, y: window.scrollY, bt: b.getBoundingClientRect().top, bh: b.getBoundingClientRect().height, iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, vv: [visualViewport?.offsetTop, visualViewport?.height] }; })));
   // Labels are hidden (see support/screenshot.css): fonts render differently between machines.
   await expect(page.locator('.board')).toHaveScreenshot('starting-position.png', {
     maxDiffPixelRatio: 0.03,
