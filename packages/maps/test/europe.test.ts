@@ -48,8 +48,8 @@ describe('Europe Map', () => {
     });
   });
 
-  it('has no art reference yet', () => {
-    expect(europe.art ?? '').toBe('');
+  it('names its drawing', () => {
+    expect(europe.art).toBe('europe.svg');
   });
 
   it('starts Spring of the first year with each Nation owning its home Supply Centers', () => {

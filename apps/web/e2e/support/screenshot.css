@@ -1,0 +1,5 @@
+/* Board screenshots hide text: fonts render differently from machine to machine (this failed CI),
+   and the tests check what the labels say separately. */
+.board svg text {
+  visibility: hidden;
+}

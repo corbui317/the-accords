@@ -1,0 +1,146 @@
+# @accords/web
+
+The Accords web app: React + Vite, backed by Supabase (Postgres, Auth, later Realtime and Edge Functions). Migrations live in `supabase/` at the repo root.
+
+## Run it locally
+
+Needs Node 22+ and Docker.
+
+```
+npm ci
+npm run db:start      # starts local Supabase (Docker) and applies supabase/migrations
+npx supabase status -o env   # shows the local API URL and keys
+```
+
+Create `.env.local` in the repo root (git-ignored) with the local values:
+
+```
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=<ANON_KEY from supabase status>
+```
+
+Then `npm run dev -w @accords/web` and open http://localhost:5173.
+
+## Commands (run from the repo root)
+
+| Command                                                                 | What it does                                                    |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `npm run db:start`                                                      | Start local Supabase (skips Studio and other unneeded services) |
+| `npm run db:reset`                                                      | Re-create the local database from `supabase/migrations`         |
+| `npm run db:stop`                                                       | Stop local Supabase (only one project can run at a time)        |
+| `npm run dev -w @accords/web`                                           | Vite dev server on port 5173                                    |
+| `npm run build -w @accords/web`                                         | Typecheck and build to `apps/web/dist`                          |
+| `npm run build:functions`                                               | Rebuild the engine bundle the Edge Functions import (commit it) |
+| `npm run test:db`                                                       | Game service scenario and RLS tests against local Supabase      |
+| `npm run test:e2e`                                                      | Playwright end-to-end tests (desktop and phone viewports)       |
+| `npm run typecheck && npm run lint && npm run format:check && npm test` | The other checks CI runs                                        |
+
+Sign-in emails sent by local Supabase appear in the Mailpit inbox at http://127.0.0.1:54324.
+
+## End-to-end tests
+
+`npm run test:e2e` builds and serves the app on port 4173, pointed at the running local Supabase (read from `npx supabase status`), so start it first. Browsers: `npx playwright install chromium`, or set `PW_CHROMIUM_PATH` to an existing Chromium binary.
+
+Helpers in `apps/web/e2e/support/sign-in.ts`:
+
+- `testSignIn(page, email, baseURL)`: the test-only sign-in. It uses the service role key (never available to the app) to generate a magic link and opens it. Use it to start any test as a signed-in Player.
+- `emailedLink(email)`: reads the real sign-in email from the local Mailpit inbox, to test the email-link flow itself.
+
+CI runs these in the `e2e` job of `.github/workflows/ci.yml`, which starts local Supabase first.
+
+## Environment variables
+
+Names are fixed by `docs/setup.md`; no values are committed. Locally, put them in the git-ignored `.env.local`; `.env.example` lists every name.
+
+Browser (public, built into the bundle): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY` (the Notifications page is inert without it). Never put the service role key or any VAPID private key in a `VITE_` variable.
+
+The service role key is used only by tests (read from local Supabase) and by Edge Functions.
+
+## Sign-in
+
+- Email link: `signInWithOtp`. The link returns to the app origin, which must be in the Auth redirect URLs (`supabase/config.jsonc` for local; the Supabase dashboard in production, see `docs/setup.md`).
+- Display name: stored in `profiles.display_name`; a new Player is asked for one after first sign-in.
+- Google: the "Sign in with Google" button is always shown. It works once the Google provider is enabled with a client ID and secret. Production: `scripts/setup-wizard.sh` (stage 2) or the dashboard. Local: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in the environment before `npm run db:start` (the Google block in `supabase/config.jsonc` reads them), and add `http://127.0.0.1:54321/auth/v1/callback` as an authorised redirect URI on the Google OAuth client. Without them the button shows Supabase's error.
+- Two-factor (TOTP): `SecondFactorGate` (src/SecondFactor.tsx) wraps the app. It asks the server `session_ok()`; an email-link session without a second factor is shown the enrol screen (QR code + secret) or, when it already has a verified factor, the code screen. Google (OAuth) sessions and sessions at aal2 pass. `/security` (Security link) removes and re-enrols the authenticator app.
+- Server rule (migration `20260108000000_second_factor.sql`): `second_factor_ok()` is true for aal2, an `oauth` sign-in, or a `password` sign-in only when `service_config.allow_password_sessions = 'true'` (local seed only; never set in production). PostgREST runs `require_second_factor` (pre-request hook) before every request from a signed-in Player, so every RPC and table read is refused (HTTP 403, "second factor") without it; `is_game_member` also checks it (covers Realtime); the `save-orders` Edge Function calls `session_ok()` with the Player's token. New Edge Functions that act for a Player must do the same.
+- Tests: `test/support.ts` has `emailLinkPlayer`/`emailLinkClient` (real email-link session), `sessionToken(userId, ['oauth'])` (token signed with the local JWT secret to fake another sign-in method) and `e2e/support/totp.ts` (`freshTotpCode(secret)`). `testSignIn` in e2e now injects a password session (Google-equivalent locally); use `second-factor.spec.ts`'s email flow for real email-link tests.
+
+## The game service
+
+Every change to a Game goes through one Postgres function in `supabase/migrations`, called from the browser as an RPC. This is the pattern for every later ticket (Orders, resolution, Host tools, Draw votes):
+
+- Tables have row-level security with **read policies only**. Nothing writes a table directly (a test checks this). "Can read" is `is_game_member(game_id)`; use it in the policy of every new Game table, and use a stricter policy where secrecy needs it (Orders).
+- Each operation is `security definer`, `set search_path = ''`, takes `auth.uid()` as the caller, checks the rules, and `raise exception '<plain English>'` when the request is not allowed. Lock the Game row (`select ... for update`) when the operation depends on its status.
+- End each migration that adds functions by revoking `execute` from `public, anon` and granting it to `authenticated` (Postgres grants new functions to everyone by default).
+- `apps/web/src/game-service.ts` is the typed doorway: one method per function plus the reads RLS allows. Add a method there, then call it from screens and tests. Errors surface as `Error(message)`.
+- Operations that need the rules engine (resolving a Phase) cannot run inside Postgres. They will run in an Edge Function that calls `adjudicate` with the service role. The starting position is the one exception: `map_starts` holds a copy of each Map's `initialState`, and `test/map-starts.test.ts` fails if it drifts from the engine (add a migration replacing the row when a Map changes).
+
+Tables so far: `games` (Game Settings, status, invite code, current Phase), `game_members` (Players who joined, the Host included), `seats` (one per Nation; Player or Computer; `user_id` null means Civil Disorder once the Game starts), `phases` (Deadline, `state_before`, `results`), `map_starts`. A Seat is created per Nation at creation; Nations are dealt (random Games) or claimed (pick Games) and any member still without a Seat at start is dealt a free one. The invite is a column on `games` (`invite_code`), not a separate table.
+
+Operations so far: `create_game`, `game_preview` (what an invite link shows before joining), `join_game`, `claim_nation`, `start_game`, and the Host tools below.
+
+Host tools (`20260106000000_host_tools.sql`, all refuse anyone but the Host, and Games not in play): `set_paused` (resume moves the open Deadline later by the length of the pause), `extend_deadline`, `reassign_nation` (takes the Nation from its Player, who leaves the Game and loses their Orders; returns a Seat invite code), `leave_in_civil_disorder`, `seat_invites` (the codes, Host only). A Seat invite is a row in `seat_invites`; `/join/<code>` and `join_game` accept it as well as a lobby code. After two Missed Orders in a row (`seats.missed_count >= 2`, `seatsToPrompt` in `src/host.ts`) the Game screen's "Host tools" section asks the Host to hand the Nation on or leave it in Civil Disorder. Civil Disorder is whatever Seat has no Player: `sync_civil_disorder` and `resolve-phases` keep `civilDisorder` in the Phase position in step with the Seats.
+
+### Tests
+
+`npm run test:db` (needs `npm run db:start`) runs `apps/web/test/*.test.ts`: scenario tests that call the game service as different Players (`newPlayer()` in `test/support.ts` gives a signed-in client with only the anon key, like the browser) and RLS tests. Put new scenarios in `test/game-service.test.ts` and read-access checks in `test/rls.test.ts`.
+
+### Routes
+
+`/` Games list, `/new` create a Game, `/join/<invite code>` (works signed out: the code is kept through sign-in), `/games/<id>` lobby and, once started, the Game screen.
+
+### The Map drawing
+
+`packages/maps/data/europe.svg` is our own stylised drawing (named by `art` in `europe.json`), generated by `node scripts/draw-europe-map.mjs` from a layout table in that script (`--check` lists adjacencies not drawn as shared borders). It has one `<path id="<province>">` per Province, `<circle id="label-<province>">` label anchors and `<circle id="unit-<province>">` Unit anchors, plus `unit-<province>-<coast>` for the coasts of Spain, St Petersburg and Bulgaria. `@accords/maps` exports `europeArt` (parsed) and `parseArt`. `src/Board.tsx` draws a `GameState` on it; Nation colours come from the Map data. Screenshot baselines live in `e2e/board.spec.ts-snapshots` (regenerate with `npx playwright test board --update-snapshots`).
+
+### Orders and the Edge Function
+
+How the server checks Orders (decision for every engine-dependent operation): **the engine stays the single source of legality, and it runs in an Edge Function.**
+
+- `supabase/functions/save-orders` is called by the browser (`saveOrders` in `game-service.ts`). It identifies the caller from the session token, reads the Phase's `state_before` and the caller's Seat, runs `checkOrders` (`src/orders.ts`, built on the engine's `legalOrders` and `legalBuilds`) and rejects any Order not in the list or a second Order for one Unit. Only then does it call the `save_orders` database function with the service role.
+- `save_orders` is granted to `service_role` only, so Players cannot skip the check; the `orders` table has no write policies. The database function still checks the Seat, the Game being active and not paused, the Phase being current and unresolved, and the Deadline.
+- The browser offers exactly the same list (`legalFor` in `src/orders.ts`, narrowed tap by tap in `src/order-entry.ts`), so a rejection only happens to a tampered or stale request.
+- Deno cannot read the workspace packages, so `npm run build:functions` bundles the engine, the Europe Map data and `checkOrders` into `supabase/functions/_shared/rules.js` (generated, committed, ignored by prettier and eslint). **Run it after any change to the engine, a Map or `src/orders.ts`**; CI fails if the committed bundle is stale. A later Edge Function (resolving Phases) imports `maps` and `adjudicate` from the same bundle: add the export to `scripts/function-entry/rules.ts`.
+- The function uses plain `fetch` against Supabase's REST and Auth endpoints (no npm imports), so it boots without network access. `verify_jwt` is off in `supabase/config.jsonc` because the function checks the token itself (it also works with the new non-JWT API keys).
+- `supabase start` serves `supabase/functions` automatically, but only functions that exist when it starts: after adding a function, `npm run db:stop && npm run db:start`. Editing an existing function hot-reloads.
+- Production: deploy with `npx supabase functions deploy save-orders` (CI deploy comes with the setup tickets). Edge Functions get `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` automatically.
+
+Secrecy: `orders` read policy is "a Seat reads its own row, or any member reads once the Phase has `resolved_at`". Who has submitted is shown through `phase_submissions(phase)` (Seat and flag only), never the Orders. `set_submitted` flips the flag without touching the Orders (a Seat with no saved Orders submits an empty list: every Unit holds). Saving Orders in the app withdraws a submission; saving through `saveOrders` takes a `submitted` argument.
+
+Order entry in the app: tap one of your Units (blue outline), choose Hold / Move / Support / Convoy / Retreat / Disband, tap highlighted Provinces (green outline); a choice that is still ambiguous (a coast, a Move by Convoy) shows buttons. Orders save as they change. E2E: `e2e/orders.spec.ts` taps with real mouse clicks at each Province's `data-tap-x/y` anchor (`tapProvince`).
+
+### Resolving Phases
+
+The `resolve-phases` Edge Function (`supabase/functions/resolve-phases`) runs the engine's `adjudicate` and stores the outcome through the service-role-only `resolve_phase` function, which is idempotent per Phase (a second call returns null) and, under the Game lock, refuses (null) when the Deadline or the Orders have changed since the function read them. It resolves a Phase when its Deadline has passed or every Seat with something to order has submitted (`pendingNations`); paused Games and finished Games are skipped. It needs the service role key as the bearer token and takes `{}` (look at every candidate Phase) or `{ "phase_id": "..." }`.
+
+What wakes it: a pg_cron job (`resolve-phases`, every minute) and a trigger on `orders` when a Seat submits, both calling `poke_resolver()`, which posts to the URL in the `service_config` table (`resolver_url`, `resolver_key`) with pg_net. `supabase/seed.sql` sets those for local Supabase; production needs the same two rows (see `docs/setup.md`).
+
+In tests, simulate a Deadline by setting `phases.deadline` into the past with the service client and POSTing to `/functions/v1/resolve-phases` (see `apps/web/test/resolution.test.ts`).
+
+### Retreat and Winter adjustment Phases
+
+The same Order entry covers all three kinds of Phase. In a **retreat** Phase the Board draws dislodged Units (dashed red outline, `data-dislodged`) beside the attacker; tap one to Retreat (highlighted Provinces) or Disband. In **Winter** a Nation with Supply Centers to spare sees its free home Supply Centers highlighted: tap one, then choose the Army or Fleet (and coast) button. A Nation with too many Units taps the Units to disband (any it does not choose are disbanded by the engine). `checkOrders` also caps builds at the surplus and disbands at the shortfall (`adjustment()` in `src/orders.ts`). The Winter Phase is stored with `season = 'winter'` (migration `20260105000000_winter_phase.sql`).
+
+Tests: `test/retreats-adjustments.test.ts` crafts a position by rewriting the current Phase's `kind`/`state_before` with the service client, then plays through the real functions; `e2e/retreats-adjustments.spec.ts` does the same with the UI. Reuse that approach to test any Phase-specific screen.
+
+### Results and history
+
+The Game screen can show any past Phase: "Earlier" / "Later" buttons (a nav labelled History) step through `sortPhases(phases)` (play order: year, season, kind; never sort by Deadline). A past Phase draws its `state_before` with arrows from `results` (`resultMarks`, `resultHighlights` in `src/history.ts`): moves have arrowheads, support and convoy are dashed, failed Orders are red (`data-failed="true"`), dislodged Units and standoffs are outlined. The Game tab lists each Order with its outcome. Every member can read a resolved Phase's Orders (RLS), tested in `test/history.test.ts`.
+
+### Draws and the end of a Game
+
+`vote_draw(game, agree)` (`gameService.voteDraw`) records a Nation's vote for the open Phase in `draw_votes` (members read them; nobody writes them directly). Any Nation still in the Game (not in `state_before.eliminated`) with a Player can vote; the first yes is the proposal. When every such Seat has voted yes, the Game becomes `finished` and the open Phase gets `resolved_at` (no results), which stops the resolver and every Deadline. Civil Disorder and Computer Seats cannot vote, so they do not block a Draw. Votes are per Phase: a new Phase starts with none. Voting is refused while paused.
+
+The Game screen shows a "Game over" region (Solo Victory from `state.winner`; otherwise a Draw shared by the Nations not eliminated) above the final Map, and a "Draw" section with votes and buttons. Tests: `test/draw.test.ts`, `e2e/game-end.spec.ts`.
+
+### Installing and notifications
+
+`public/manifest.webmanifest`, `public/sw.js` and the icons make the app installable (`main.tsx` registers the service worker; `e2e/installable.spec.ts` asks Chromium for installability errors). The service worker caches nothing; it shows pushes and opens the Game when one is tapped.
+
+Players turn notifications on and off per device on `/notifications` (`src/push.ts`, `Notifications.tsx`): `save_push_subscription` / `remove_push_subscription` (`gameService.savePushSubscription` / `removePushSubscription`) store the browser's subscription in `push_subscriptions` (own rows readable; https endpoints only).
+
+The `send-notifications` Edge Function (service role bearer only; `20260109000000_push.sql`) asks `notification_candidates()` who is due: `new_phase` to Seats with Orders to give when a Phase opens (only within its first hour), and `deadline_soon` in the last hour before the Deadline (a quarter of the Phase length if shorter) to Seats that have not submitted. Paused and finished Games are skipped. Each (Phase, Seat, kind) is claimed in `notifications_sent` before sending, so double triggers never double-notify; if every push service answers with a temporary error the claim is released and the next run retries. A 404/410 from a push service deletes that subscription. Woken by a trigger when a Phase opens and a pg_cron job every minute, both via `poke_notifier()`, which posts to the same host as `resolver_url` (so there is no extra production configuration).
+
+Web Push itself (VAPID signature, aes128gcm encryption) is `supabase/functions/_shared/webpush.ts`, plain Web Crypto, tested with `npm test`. The server needs only `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`; it works the public key out of the private one.
+
+Tests use a fake sender: with `service_config.push_sender = 'fake'` (local seed only, never production) every push is recorded in `push_deliveries` with status `fake` instead of being sent; real sends are recorded there too (`sent`, `gone`, `failed`). Scenario tests: `apps/web/test/notifications.test.ts` (helpers `subscribe`, `notifyNow`, `deliveriesTo` in `test/support.ts`). The e2e test stubs the browser's `subscribe` call because headless Chromium cannot reach a push service; the e2e build uses a public key only (its private half was discarded).

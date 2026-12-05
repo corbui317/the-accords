@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 860" width="1000" height="860">
+<title>Europe, drawn for The Accords</title>
+<style>#provinces path{stroke:#5b6b78;stroke-width:1.5;stroke-linejoin:round}.sea{fill:#b9d3e4}.land{fill:#e6dbbd}.coastal{fill:#ddd0a8}#label-anchors,#unit-anchors{display:none}</style>
+<g id="provinces">
+<path id="adr" class="sea" d="M585.1 707L581 708L528.3 642.1L538 631L591.5 609.2Z"/>
+<path id="aeg" class="sea" d="M684.7 685.2L690.8 686.7L696.3 691.8L687.4 758.7L638.6 804.5L624 755.9Z"/>
+<path id="bal" class="sea" d="M546.6 297.8L627 334.7L628.4 338.7L567.5 390.6L529.3 342.5L527.7 335.4L527.7 305.9Z"/>
+<path id="bar" class="sea" d="M586.8 0L1000 0L1000 199.4L594.1 19L587.8 4.8Z"/>
+<path id="bla" class="sea" d="M886.5 690.5L797.5 650.5L775.1 595L775.5 589.6L794.4 549.9L895.8 674.4Z"/>
+<path id="eas" class="sea" d="M929.3 860L622.7 860L638.6 804.5L687.4 758.7L881.6 750.8Z"/>
+<path id="eng" class="sea" d="M151.5 511L145.8 505.5L150.4 497.7L169.9 479.3L291.1 416.8L295 420.4L295.6 425.2L250.8 500.9Z"/>
+<path id="bot" class="sea" d="M627 334.7L546.6 297.8L593.3 116.1L662.8 253.4L678.8 293.5Z"/>
+<path id="gol" class="sea" d="M438.4 716.3L425.8 739.8L305 673L304.2 669L397.9 656.3L404.8 660.3Z"/>
+<path id="hel" class="sea" d="M434.1 401.5L391.4 370.4L399.9 292.1L453.1 357.8Z"/>
+<path id="ion" class="sea" d="M622.7 860L535.7 860L510.3 782.6L512.5 776.9L575.9 711.4L581 708L585.1 707L589.6 709L624 755.9L638.6 804.5Z"/>
+<path id="iri" class="sea" d="M150.4 497.7L145.8 505.5L43.1 469.1L127.8 366.1L157.4 397.5Z"/>
+<path id="mao" class="sea" d="M151.7 860L0 860L0 475.9L43.1 469.1L145.8 505.5L151.5 511L201 575.1L203.3 582.4L189.3 798.3L187.4 809.5L185.4 814.9Z"/>
+<path id="nao" class="sea" d="M0 0L79 0L173.9 186.3L153.4 308.8L127.8 366.1L43.1 469.1L0 475.9Z"/>
+<path id="nth" class="sea" d="M399.9 292.1L391.4 370.4L339.8 412.1L295 420.4L291.1 416.8L281.4 401L274 367.4L301 259.7L385.9 259.7L389.5 262.1L398.9 281.5Z"/>
+<path id="nwg" class="sea" d="M79 0L586.8 0L587.8 4.8L385.9 259.7L301 259.7L257.2 242L173.9 186.3Z"/>
+<path id="ska" class="sea" d="M522.4 300L398.9 281.5L389.5 262.1L502 262.1Z"/>
+<path id="tys" class="sea" d="M427.2 747.5L425.8 739.8L438.4 716.3L444.5 712.9L484.2 712.4L512.5 776.9L510.3 782.6Z"/>
+<path id="wes" class="sea" d="M185.4 814.9L187.4 809.5L305 673L425.8 739.8L427.2 747.5L389.7 824.5Z"/>
+<path id="boh" class="land" d="M597.6 473.5L596.3 484L530.3 521.6L516.7 509.5L498.7 457.8Z"/>
+<path id="bud" class="land" d="M586.2 575.4L599 491L647.5 534.4L632 579.6L596.6 599.9Z"/>
+<path id="bur" class="land" d="M282.2 579.1L280 574.4L336.9 496.4L350.7 484L375.3 485.3L421.6 505L439.9 544.1Z"/>
+<path id="gal" class="land" d="M596.3 484L597.6 473.5L601.9 459.7L696.8 468.5L698.8 486.6L647.5 534.4L599 491Z"/>
+<path id="mos" class="land" d="M1000 208.4L1000 466.5L835.9 473.9L746.9 381.1L745.1 373.6L745.6 367.8Z"/>
+<path id="mun" class="land" d="M439.9 544.1L421.6 505L470.7 439.9L474.9 439.4L494.9 451.7L498.7 457.8L516.7 509.5L441.1 544.9L440 544.2Z"/>
+<path id="par" class="land" d="M244.2 557.4L253.5 520.2L336.9 496.4L280 574.4Z"/>
+<path id="ruh" class="land" d="M470.7 439.9L421.6 505L375.3 485.3L367.6 438L437.2 407.7Z"/>
+<path id="ser" class="land" d="M659.1 672.9L594.3 605.2L596.6 599.9L632 579.6L659.7 607.2L666.3 672.5Z"/>
+<path id="sil" class="land" d="M597.4 448.5L601.9 459.7L597.6 473.5L498.7 457.8L494.9 451.7L568.8 397.5Z"/>
+<path id="tyl" class="land" d="M468.6 580.6L441.1 544.9L516.7 509.5L530.3 521.6L531.7 531.8L501.4 573.2Z"/>
+<path id="ukr" class="land" d="M794.2 541L698.8 486.6L696.8 468.5L746.9 381.1L835.9 473.9Z"/>
+<path id="vie" class="land" d="M531.7 531.8L530.3 521.6L596.3 484L599 491L586.2 575.4Z"/>
+<path id="war" class="land" d="M638 344.2L745.1 373.6L746.9 381.1L696.8 468.5L601.9 459.7L597.4 448.5Z"/>
+<path id="alb" class="coastal" d="M589.6 709L585.1 707L591.5 609.2L594.3 605.2L659.1 672.9Z"/>
+<path id="ank" class="coastal" d="M783.2 679.8L797.5 650.5L886.5 690.5L882.7 738.2Z"/>
+<path id="apu" class="coastal" d="M528.3 642.1L581 708L575.9 711.4L492.2 705.8L521.3 644.7Z"/>
+<path id="arm" class="coastal" d="M1000 644.7L1000 832.8L884.2 743L882.7 738.2L886.5 690.5L895.8 674.4Z"/>
+<path id="bel" class="coastal" d="M295.6 425.2L295 420.4L339.8 412.1L367.6 438L375.3 485.3L350.7 484Z"/>
+<path id="ber" class="coastal" d="M529.3 342.5L567.5 390.6L568.8 397.5L494.9 451.7L474.9 439.4Z"/>
+<path id="bre" class="coastal" d="M201 575.1L151.5 511L250.8 500.9L253.5 520.2L244.2 557.4Z"/>
+<path id="bul" class="coastal" d="M690.8 686.7L684.7 685.2L666.3 672.5L659.7 607.2L775.5 589.6L775.1 595Z"/>
+<path id="con" class="coastal" d="M696.3 691.8L690.8 686.7L775.1 595L797.5 650.5L783.2 679.8Z"/>
+<path id="cly" class="coastal" d="M153.4 308.8L173.9 186.3L257.2 242L220 331Z"/>
+<path id="den" class="coastal" d="M527.7 305.9L527.7 335.4L453.1 357.8L399.9 292.1L398.9 281.5L522.4 300Z"/>
+<path id="edi" class="coastal" d="M301 259.7L274 367.4L224 339.6L220 331L257.2 242Z"/>
+<path id="fin" class="coastal" d="M662.8 253.4L593.3 116.1L588.4 81.9L594.1 23.7Z"/>
+<path id="gas" class="coastal" d="M230.7 632.5L203.3 582.4L201 575.1L244.2 557.4L280 574.4L282.2 579.1L296.7 661.2Z"/>
+<path id="gre" class="coastal" d="M684.7 685.2L624 755.9L589.6 709L659.1 672.9L666.3 672.5Z"/>
+<path id="hol" class="coastal" d="M339.8 412.1L391.4 370.4L434.1 401.5L437.2 407.7L367.6 438Z"/>
+<path id="kie" class="coastal" d="M527.7 335.4L529.3 342.5L474.9 439.4L470.7 439.9L437.2 407.7L434.1 401.5L453.1 357.8Z"/>
+<path id="lvp" class="coastal" d="M157.4 397.5L127.8 366.1L153.4 308.8L220 331L224 339.6L196.5 390.1Z"/>
+<path id="lvn" class="coastal" d="M628.4 338.7L627 334.7L678.8 293.5L745.6 367.8L745.1 373.6L638 344.2Z"/>
+<path id="lon" class="coastal" d="M291.1 416.8L169.9 479.3L212.2 411.6L281.4 401Z"/>
+<path id="mar" class="coastal" d="M397.9 656.3L304.2 669L296.7 661.2L282.2 579.1L439.9 544.1L440 544.2Z"/>
+<path id="naf" class="coastal" d="M398.4 860L151.7 860L185.4 814.9L389.7 824.5Z"/>
+<path id="nap" class="coastal" d="M575.9 711.4L512.5 776.9L484.2 712.4L492.2 705.8Z"/>
+<path id="nwy" class="coastal" d="M587.8 4.8L594.1 19L594.1 23.7L588.4 81.9L502 262.1L389.5 262.1L385.9 259.7Z"/>
+<path id="pic" class="coastal" d="M250.8 500.9L295.6 425.2L350.7 484L336.9 496.4L253.5 520.2Z"/>
+<path id="pie" class="coastal" d="M404.8 660.3L397.9 656.3L440 544.2L441.1 544.9L468.6 580.6L471.1 620.6Z"/>
+<path id="por" class="coastal" d="M189.3 798.3L203.3 582.4L230.7 632.5Z"/>
+<path id="pru" class="coastal" d="M567.5 390.6L628.4 338.7L638 344.2L597.4 448.5L568.8 397.5Z"/>
+<path id="rom" class="coastal" d="M521.3 644.7L492.2 705.8L484.2 712.4L444.5 712.9L477.9 632.9Z"/>
+<path id="rum" class="coastal" d="M659.7 607.2L632 579.6L647.5 534.4L698.8 486.6L794.2 541L794.4 549.9L775.5 589.6Z"/>
+<path id="sev" class="coastal" d="M1000 466.5L1000 644.7L895.8 674.4L794.4 549.9L794.2 541L835.9 473.9Z"/>
+<path id="smy" class="coastal" d="M687.4 758.7L696.3 691.8L783.2 679.8L882.7 738.2L884.2 743L881.6 750.8Z"/>
+<path id="spa" class="coastal" d="M187.4 809.5L189.3 798.3L230.7 632.5L296.7 661.2L304.2 669L305 673Z"/>
+<path id="stp" class="coastal" d="M594.1 19L1000 199.4L1000 208.4L745.6 367.8L678.8 293.5L662.8 253.4L594.1 23.7Z"/>
+<path id="swe" class="coastal" d="M593.3 116.1L546.6 297.8L527.7 305.9L522.4 300L502 262.1L588.4 81.9Z"/>
+<path id="syr" class="coastal" d="M1000 832.8L1000 860L929.3 860L881.6 750.8L884.2 743Z"/>
+<path id="tri" class="coastal" d="M591.5 609.2L538 631L501.4 573.2L531.7 531.8L586.2 575.4L596.6 599.9L594.3 605.2Z"/>
+<path id="tun" class="coastal" d="M535.7 860L398.4 860L389.7 824.5L427.2 747.5L510.3 782.6Z"/>
+<path id="tus" class="coastal" d="M444.5 712.9L438.4 716.3L404.8 660.3L471.1 620.6L477.9 632.9Z"/>
+<path id="ven" class="coastal" d="M538 631L528.3 642.1L521.3 644.7L477.9 632.9L471.1 620.6L468.6 580.6L501.4 573.2Z"/>
+<path id="yor" class="coastal" d="M196.5 390.1L224 339.6L274 367.4L281.4 401L212.2 411.6Z"/>
+<path id="wal" class="coastal" d="M169.9 479.3L150.4 497.7L157.4 397.5L196.5 390.1L212.2 411.6Z"/>
+</g>
+<g id="label-anchors">
+<circle id="label-adr" cx="567.2" cy="672.9" r="1"/>
+<circle id="label-aeg" cx="662.3" cy="765.2" r="1"/>
+<circle id="label-bal" cx="569.8" cy="360.3" r="1"/>
+<circle id="label-bar" cx="852.5" cy="86.9" r="1"/>
+<circle id="label-bla" cx="826.9" cy="646.8" r="1"/>
+<circle id="label-eas" cx="777.1" cy="831.2" r="1"/>
+<circle id="label-eng" cx="225.7" cy="493.4" r="1"/>
+<circle id="label-bot" cx="609" cy="268.4" r="1"/>
+<circle id="label-gol" cx="382.8" cy="710.9" r="1"/>
+<circle id="label-hel" cx="418.7" cy="372.6" r="1"/>
+<circle id="label-ion" cx="577.2" cy="814.5" r="1"/>
+<circle id="label-iri" cx="114.3" cy="462.5" r="1"/>
+<circle id="label-mao" cx="92.7" cy="693.3" r="1"/>
+<circle id="label-nao" cx="68.9" cy="247.5" r="1"/>
+<circle id="label-nth" cx="336.8" cy="354.7" r="1"/>
+<circle id="label-nwg" cx="322.9" cy="124.4" r="1"/>
+<circle id="label-ska" cx="459.5" cy="289" r="1"/>
+<circle id="label-tys" cx="469.2" cy="762.6" r="1"/>
+<circle id="label-wes" cx="317.2" cy="783.5" r="1"/>
+<circle id="label-boh" cx="543.4" cy="505.9" r="1"/>
+<circle id="label-bud" cx="613.1" cy="568.7" r="1"/>
+<circle id="label-bur" cx="362.5" cy="550.9" r="1"/>
+<circle id="label-gal" cx="645.9" cy="509.7" r="1"/>
+<circle id="label-mos" cx="901.8" cy="387.2" r="1"/>
+<circle id="label-mun" cx="469.1" cy="514.2" r="1"/>
+<circle id="label-par" cx="283.2" cy="554.9" r="1"/>
+<circle id="label-ruh" cx="416" cy="474.8" r="1"/>
+<circle id="label-ser" cx="636.4" cy="641.2" r="1"/>
+<circle id="label-sil" cx="555.7" cy="462.3" r="1"/>
+<circle id="label-tyl" cx="489.5" cy="566" r="1"/>
+<circle id="label-ukr" cx="764.2" cy="486.7" r="1"/>
+<circle id="label-vie" cx="570.4" cy="547.7" r="1"/>
+<circle id="label-war" cx="668.9" cy="429.9" r="1"/>
+<circle id="label-alb" cx="612" cy="682.4" r="1"/>
+<circle id="label-ank" cx="839.7" cy="711.4" r="1"/>
+<circle id="label-apu" cx="533.5" cy="705.3" r="1"/>
+<circle id="label-arm" cx="951.9" cy="747.2" r="1"/>
+<circle id="label-bel" cx="341" cy="466" r="1"/>
+<circle id="label-ber" cx="522.5" cy="420.8" r="1"/>
+<circle id="label-bre" cx="210.1" cy="552.7" r="1"/>
+<circle id="label-bul" cx="705.3" cy="651.5" r="1"/>
+<circle id="label-con" cx="753.6" cy="673.7" r="1"/>
+<circle id="label-cly" cx="200.6" cy="283.7" r="1"/>
+<circle id="label-den" cx="467.3" cy="337.2" r="1"/>
+<circle id="label-edi" cx="262.1" cy="323.8" r="1"/>
+<circle id="label-fin" cx="615" cy="147.2" r="1"/>
+<circle id="label-gas" cx="252.8" cy="624.4" r="1"/>
+<circle id="label-gre" cx="636.2" cy="729.3" r="1"/>
+<circle id="label-hol" cx="387.1" cy="425.6" r="1"/>
+<circle id="label-kie" cx="477.9" cy="404.1" r="1"/>
+<circle id="label-lvp" cx="174.2" cy="374" r="1"/>
+<circle id="label-lvn" cx="684.3" cy="356" r="1"/>
+<circle id="label-lon" cx="231" cy="447.3" r="1"/>
+<circle id="label-mar" cx="356.3" cy="628.3" r="1"/>
+<circle id="label-naf" cx="276.2" cy="858.3" r="1"/>
+<circle id="label-nap" cx="523.6" cy="751.4" r="1"/>
+<circle id="label-nwy" cx="504.9" cy="183.6" r="1"/>
+<circle id="label-pic" cx="297.2" cy="498.9" r="1"/>
+<circle id="label-pie" cx="438.6" cy="626.2" r="1"/>
+<circle id="label-por" cx="207.8" cy="691.1" r="1"/>
+<circle id="label-pru" cx="601.8" cy="410.1" r="1"/>
+<circle id="label-rom" cx="482.9" cy="694.9" r="1"/>
+<circle id="label-rum" cx="710.3" cy="573.9" r="1"/>
+<circle id="label-sev" cx="912" cy="579.9" r="1"/>
+<circle id="label-smy" cx="771.8" cy="744.2" r="1"/>
+<circle id="label-spa" cx="242" cy="723.7" r="1"/>
+<circle id="label-stp" cx="770.9" cy="219.1" r="1"/>
+<circle id="label-swe" cx="549.2" cy="231.4" r="1"/>
+<circle id="label-syr" cx="941.9" cy="836.7" r="1"/>
+<circle id="label-tri" cx="547.7" cy="604.2" r="1"/>
+<circle id="label-tun" cx="458.5" cy="835.3" r="1"/>
+<circle id="label-tus" cx="443" cy="685.5" r="1"/>
+<circle id="label-ven" cx="499.1" cy="630.8" r="1"/>
+<circle id="label-yor" cx="238.1" cy="400.6" r="1"/>
+<circle id="label-wal" cx="175.8" cy="452.8" r="1"/>
+</g>
+<g id="unit-anchors">
+<circle id="unit-adr" cx="567.2" cy="642.9" r="1"/>
+<circle id="unit-aeg" cx="662.3" cy="735.2" r="1"/>
+<circle id="unit-bal" cx="569.8" cy="330.3" r="1"/>
+<circle id="unit-bar" cx="852.5" cy="56.9" r="1"/>
+<circle id="unit-bla" cx="826.9" cy="616.8" r="1"/>
+<circle id="unit-eas" cx="777.1" cy="801.2" r="1"/>
+<circle id="unit-eng" cx="225.7" cy="463.4" r="1"/>
+<circle id="unit-bot" cx="609" cy="238.4" r="1"/>
+<circle id="unit-gol" cx="382.8" cy="680.9" r="1"/>
+<circle id="unit-hel" cx="418.7" cy="342.6" r="1"/>
+<circle id="unit-ion" cx="577.2" cy="784.5" r="1"/>
+<circle id="unit-iri" cx="114.3" cy="432.5" r="1"/>
+<circle id="unit-mao" cx="92.7" cy="663.3" r="1"/>
+<circle id="unit-nao" cx="68.9" cy="217.5" r="1"/>
+<circle id="unit-nth" cx="336.8" cy="324.7" r="1"/>
+<circle id="unit-nwg" cx="322.9" cy="94.4" r="1"/>
+<circle id="unit-ska" cx="459.5" cy="267" r="1"/>
+<circle id="unit-tys" cx="469.2" cy="732.6" r="1"/>
+<circle id="unit-wes" cx="317.2" cy="753.5" r="1"/>
+<circle id="unit-boh" cx="543.4" cy="475.9" r="1"/>
+<circle id="unit-bud" cx="613.1" cy="538.7" r="1"/>
+<circle id="unit-bur" cx="362.5" cy="520.9" r="1"/>
+<circle id="unit-gal" cx="645.9" cy="479.7" r="1"/>
+<circle id="unit-mos" cx="901.8" cy="357.2" r="1"/>
+<circle id="unit-mun" cx="469.1" cy="484.2" r="1"/>
+<circle id="unit-par" cx="283.2" cy="524.9" r="1"/>
+<circle id="unit-ruh" cx="416" cy="444.8" r="1"/>
+<circle id="unit-ser" cx="636.4" cy="611.2" r="1"/>
+<circle id="unit-sil" cx="555.7" cy="432.3" r="1"/>
+<circle id="unit-tyl" cx="489.5" cy="536" r="1"/>
+<circle id="unit-ukr" cx="764.2" cy="456.7" r="1"/>
+<circle id="unit-vie" cx="570.4" cy="517.7" r="1"/>
+<circle id="unit-war" cx="668.9" cy="399.9" r="1"/>
+<circle id="unit-alb" cx="612" cy="652.4" r="1"/>
+<circle id="unit-ank" cx="839.7" cy="681.4" r="1"/>
+<circle id="unit-apu" cx="533.5" cy="675.3" r="1"/>
+<circle id="unit-arm" cx="951.9" cy="717.2" r="1"/>
+<circle id="unit-bel" cx="341" cy="436" r="1"/>
+<circle id="unit-ber" cx="522.5" cy="390.8" r="1"/>
+<circle id="unit-bre" cx="210.1" cy="522.7" r="1"/>
+<circle id="unit-bul" cx="705.3" cy="621.5" r="1"/>
+<circle id="unit-bul-ec" cx="729.3" cy="617.5" r="1"/>
+<circle id="unit-bul-sc" cx="697.3" cy="645.5" r="1"/>
+<circle id="unit-con" cx="753.6" cy="643.7" r="1"/>
+<circle id="unit-cly" cx="200.6" cy="253.7" r="1"/>
+<circle id="unit-den" cx="467.3" cy="307.2" r="1"/>
+<circle id="unit-edi" cx="262.1" cy="293.8" r="1"/>
+<circle id="unit-fin" cx="615" cy="117.2" r="1"/>
+<circle id="unit-gas" cx="252.8" cy="594.4" r="1"/>
+<circle id="unit-gre" cx="636.2" cy="699.3" r="1"/>
+<circle id="unit-hol" cx="387.1" cy="395.6" r="1"/>
+<circle id="unit-kie" cx="477.9" cy="374.1" r="1"/>
+<circle id="unit-lvp" cx="174.2" cy="344" r="1"/>
+<circle id="unit-lvn" cx="684.3" cy="326" r="1"/>
+<circle id="unit-lon" cx="231" cy="421.3" r="1"/>
+<circle id="unit-mar" cx="356.3" cy="598.3" r="1"/>
+<circle id="unit-naf" cx="276.2" cy="830.3" r="1"/>
+<circle id="unit-nap" cx="523.6" cy="721.4" r="1"/>
+<circle id="unit-nwy" cx="504.9" cy="153.6" r="1"/>
+<circle id="unit-pic" cx="297.2" cy="468.9" r="1"/>
+<circle id="unit-pie" cx="438.6" cy="596.2" r="1"/>
+<circle id="unit-por" cx="207.8" cy="661.1" r="1"/>
+<circle id="unit-pru" cx="601.8" cy="380.1" r="1"/>
+<circle id="unit-rom" cx="482.9" cy="664.9" r="1"/>
+<circle id="unit-rum" cx="710.3" cy="543.9" r="1"/>
+<circle id="unit-sev" cx="912" cy="549.9" r="1"/>
+<circle id="unit-smy" cx="771.8" cy="714.2" r="1"/>
+<circle id="unit-spa" cx="242" cy="693.7" r="1"/>
+<circle id="unit-spa-nc" cx="240" cy="667.7" r="1"/>
+<circle id="unit-spa-sc" cx="250" cy="719.7" r="1"/>
+<circle id="unit-stp" cx="770.9" cy="189.1" r="1"/>
+<circle id="unit-stp-nc" cx="766.9" cy="161.1" r="1"/>
+<circle id="unit-stp-sc" cx="752.9" cy="215.1" r="1"/>
+<circle id="unit-swe" cx="549.2" cy="201.4" r="1"/>
+<circle id="unit-syr" cx="941.9" cy="806.7" r="1"/>
+<circle id="unit-tri" cx="547.7" cy="574.2" r="1"/>
+<circle id="unit-tun" cx="458.5" cy="805.3" r="1"/>
+<circle id="unit-tus" cx="443" cy="655.5" r="1"/>
+<circle id="unit-ven" cx="499.1" cy="600.8" r="1"/>
+<circle id="unit-yor" cx="238.1" cy="370.6" r="1"/>
+<circle id="unit-wal" cx="175.8" cy="422.8" r="1"/>
+</g>
+</svg>

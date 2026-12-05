@@ -19,3 +19,28 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+      - name: Edge Function engine bundle is up to date
+        run: npm run build:functions && git diff --exit-code supabase/functions/_shared/rules.js
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium
+      - run: npm run db:start
+      - run: npm run test:db
+      - if: ${{ !cancelled() }}
+        run: npm run test:e2e
+      - if: always()
+        run: npm run db:stop
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: apps/web/test-results
+          retention-days: 7
