@@ -83,4 +83,19 @@ describe('putting a Phase’s results on the Map', () => {
       '1902 spring orders',
     ]);
   });
+
+  it('keeps the final row of a finished Game after the Phase that ended it (review)', () => {
+    // Same year, season and kind: the Phase that ended the Game, then the final position row.
+    const row = (id: string, created_at: string) => ({
+      id,
+      year: 1905,
+      season: 'autumn',
+      kind: 'orders',
+      created_at,
+    });
+    const ended = row('ended', '2026-01-01T10:00:00+00:00');
+    const final = row('final', '2026-01-02T10:00:00+00:00');
+    expect(sortPhases([final, ended]).map((x) => x.id)).toEqual(['ended', 'final']);
+    expect(sortPhases([ended, final]).map((x) => x.id)).toEqual(['ended', 'final']);
+  });
 });

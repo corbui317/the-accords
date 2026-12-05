@@ -179,7 +179,10 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const past = viewed !== undefined && viewed.id !== phase?.id;
   const shown = viewed?.resolved_at ? (viewed.results as Results | null) : null;
   const boardState = viewed?.state_before as GameState | undefined;
-  const phaseTitle = (p: PhaseRow) => `${seasonName[p.season]} ${p.year}, ${p.kind}`;
+  const phaseTitle = (p: PhaseRow) =>
+    (p.state_before as GameState).finished
+      ? `Final position, ${seasonName[p.season]} ${p.year}`
+      : `${seasonName[p.season]} ${p.year}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
   const prompts = seatsToPrompt(game, seats, userId);

@@ -94,6 +94,12 @@ test('a Solo Victory ends the Game and both Players see the winner and the final
     await expect(page.getByRole('button', { name: 'Submit Orders' })).toHaveCount(0);
     await openMapTab(page);
     await expect(page.getByTestId('board')).toBeVisible();
+
+    // History ends with the final position, labelled apart from the Phase that won the Game.
+    const history = page.getByRole('navigation', { name: 'History' });
+    await expect(history).toContainText('Viewing Final position');
+    await history.getByRole('button', { name: /Earlier/ }).click();
+    await expect(history).toContainText(/Viewing Autumn 1901, orders \(past\)/);
   }
 });
 

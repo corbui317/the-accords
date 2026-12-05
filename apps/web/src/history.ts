@@ -8,14 +8,17 @@ const seasons: Record<string, number> = { spring: 0, autumn: 1, winter: 2 };
 const kinds: Record<string, number> = { orders: 0, retreats: 1, adjustments: 2 };
 
 /** Phases in the order they were played. Deadlines are no guide: kinds have different lengths. */
-export function sortPhases<T extends { year: number; season: string; kind: string }>(
-  phases: T[],
-): T[] {
+export function sortPhases<
+  T extends { year: number; season: string; kind: string; created_at?: string },
+>(phases: T[]): T[] {
   return [...phases].sort(
     (a, b) =>
       a.year - b.year ||
       (seasons[a.season] ?? 0) - (seasons[b.season] ?? 0) ||
-      (kinds[a.kind] ?? 0) - (kinds[b.kind] ?? 0),
+      (kinds[a.kind] ?? 0) - (kinds[b.kind] ?? 0) ||
+      // A finished Game's last row repeats the position of the Phase that ended it.
+      Date.parse(a.created_at ?? '') - Date.parse(b.created_at ?? '') ||
+      0,
   );
 }
 

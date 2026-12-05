@@ -70,6 +70,7 @@ export type PhaseRow = {
   state_before: unknown;
   results: unknown;
   resolved_at: string | null;
+  created_at: string;
 };
 
 export type OrdersRow = {
