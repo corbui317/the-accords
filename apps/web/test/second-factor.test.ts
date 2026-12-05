@@ -70,7 +70,9 @@ describe('second factor for email-link sign-ins', () => {
     });
     expect(challenge.error).toBeNull();
     expect((await gameService(second).listGames()).map((g) => g.id)).toEqual([gameId]);
-  });
+    // The server refuses a TOTP code it already accepted, so the second code waits for the next
+    // 30 s step: up to 30 s on its own, more than the default timeout (this failed in CI).
+  }, 90_000);
 
   it('keeps Game data out of reach of a member whose session has no second factor', async () => {
     const host = await emailLinkPlayer('Host');
