@@ -93,9 +93,9 @@ export function orders(state: GameState, ...lines: string[]): Order[] {
     if (prefixed) return parseOrder(prefixed[2] as string, prefixed[1] as string);
     const probe = parseOrder(line, '');
     const province = probe.unit.province;
-    const holder =
-      state.units.find((u) => u.province === province) ??
-      state.dislodged.find((d) => d.unit.province === province)?.unit;
+    const waiting = state.dislodged.find((d) => d.unit.province === province)?.unit;
+    const standing = state.units.find((u) => u.province === province);
+    const holder = state.phase === 'retreats' ? (waiting ?? standing) : (standing ?? waiting);
     if (!holder) throw new Error(`No Unit on ${province} to take a Nation from, for "${line}"`);
     return parseOrder(line, holder.nation);
   });
