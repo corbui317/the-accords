@@ -35,4 +35,13 @@ describe('serverKey and publishableKey', () => {
     expect(publishableKey({ SUPABASE_PUBLISHABLE_KEY: 'q' })).toBe('q');
     expect(publishableKey({})).toBe('');
   });
+
+  it('serverKey never returns the scheduler key', () => {
+    expect(() => serverKey({ SUPABASE_SECRET_KEYS: '{"scheduler":"s"}' })).toThrow(/default/);
+    expect(serverKey({ SUPABASE_SECRET_KEYS: '{"scheduler":"s","default":"d"}' })).not.toBe('s');
+  });
+
+  it('serverKey says so when there is no secret key at all', () => {
+    expect(() => serverKey({})).toThrow(/SUPABASE_SECRET_KEY/);
+  });
 });

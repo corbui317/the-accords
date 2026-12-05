@@ -19,10 +19,16 @@ function named(env: Env, plural: string, single: string): Record<string, string>
   return one ? { default: one } : {};
 }
 
-// The key this function uses to call Supabase's own APIs with full access.
+// The key this function uses to call Supabase's own APIs with full access. Always the `default`
+// secret key (or the local single-key fallback), never the `scheduler` key or any other named one.
 export function serverKey(env: Env): string {
-  const keys = named(env, 'SUPABASE_SECRET_KEYS', 'SUPABASE_SECRET_KEY');
-  return keys['default'] ?? Object.values(keys)[0] ?? '';
+  const key = named(env, 'SUPABASE_SECRET_KEYS', 'SUPABASE_SECRET_KEY')['default'];
+  if (!key) {
+    throw new Error(
+      'No default secret key: set SUPABASE_SECRET_KEYS with a "default" key or SUPABASE_SECRET_KEY',
+    );
+  }
+  return key;
 }
 
 // The publishable key, for calls made with a Player's own token (same as the browser sends).
@@ -38,9 +44,11 @@ function same(a: string, b: string): boolean {
   return diff === 0;
 }
 
-// True when the request's `apikey` header is our scheduler's secret key: the `scheduler` key when
-// there is one (hosted), otherwise the default secret key (local). Publishable keys, Player
-// tokens and the empty key never match.
+// True when the request's `apikey` header is our scheduler's secret key. Rule: accept the
+// `scheduler` key whenever SUPABASE_SECRET_KEYS has one (hosted; then `default` is refused, so
+// the keys the functions themselves hold cannot be used to trigger them). Only when there is no
+// `scheduler` key (the local CLI has just `default`, or the single-key variable) accept that one.
+// Publishable keys, Player tokens and the empty key never match.
 export function fromScheduler(req: Request, env: Env): boolean {
   const keys = named(env, 'SUPABASE_SECRET_KEYS', 'SUPABASE_SECRET_KEY');
   const expected = keys['scheduler'] ?? keys['default'] ?? '';
