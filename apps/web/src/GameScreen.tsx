@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { europe } from '@accords/maps';
+import type { GameState } from '@accords/engine';
 import type { GameRow, MemberRow, PhaseRow, SeatRow } from './game-service';
 import { games, inviteUrl, nationName } from './games';
+import { Board } from './Board';
 import { Link } from './Link';
 
 type Loaded = { game: GameRow; seats: SeatRow[]; members: MemberRow[]; phases: PhaseRow[] };
@@ -9,6 +11,7 @@ type Loaded = { game: GameRow; seats: SeatRow[]; members: MemberRow[]; phases: P
 export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'map' | 'game'>('map');
 
   const load = useCallback(async () => {
     const game = await games.getGame(id);
@@ -52,6 +55,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const names = new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '']));
   const mySeat = seats.find((s) => s.user_id === userId);
   const phase = phases.find((p) => p.id === game.current_phase_id);
+  const boardState = phase?.state_before as GameState | undefined;
+  const active = game.status !== 'lobby' && boardState !== undefined;
 
   return (
     <>
@@ -83,44 +88,161 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
         </>
       )}
 
-      {phase && (
-        <p>
-          {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind} Phase.
-          Deadline {new Date(phase.deadline).toLocaleString()}.
-        </p>
-      )}
+      {active ? (
+        <div className="game-layout">
+          <div className="tabs" role="tablist" aria-label="Game views">
+            {(['map', 'game'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                id={`tab-${t}`}
+                aria-selected={tab === t}
+                aria-controls={`pane-${t}`}
+                onClick={() => setTab(t)}
+              >
+                {t === 'map' ? 'Map' : 'Game'}
+              </button>
+            ))}
+          </div>
+          <div
+            className="pane board-pane"
+            role="tabpanel"
+            id="pane-map"
+            aria-labelledby="tab-map"
+            data-active={tab === 'map'}
+          >
+            <Board map={europe} state={boardState} />
+          </div>
+          <div
+            className="pane side-pane"
+            role="tabpanel"
+            id="pane-game"
+            aria-labelledby="tab-game"
+            data-active={tab === 'game'}
+          >
+            {phase && (
+              <p>
+                {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind} Phase.
+                Deadline {new Date(phase.deadline).toLocaleString()}.
+              </p>
+            )}
 
-      <h2>Seats</h2>
-      <ul aria-label="Seats">
-        {seats.map((s) => {
-          const who = s.user_id
-            ? (names.get(s.user_id) ?? 'Player')
-            : s.kind === 'computer'
-              ? 'Computer'
-              : game.status === 'lobby'
-                ? 'Open'
-                : 'Civil Disorder';
-          const canClaim =
-            game.status === 'lobby' &&
-            game.nation_assignment === 'pick' &&
-            s.kind === 'player' &&
-            !s.user_id &&
-            members.some((m) => m.user_id === userId);
-          return (
-            <li key={s.id}>
-              {nationName(europe.nations, s.nation)}: {who}
-              {s.user_id === userId && ' (you)'}
-              {canClaim && (
-                <button type="button" onClick={() => act(() => games.claimNation(id, s.nation))}>
-                  Claim {nationName(europe.nations, s.nation)}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {game.status === 'active' && mySeat && (
-        <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+            <h2>Nations</h2>
+            <ul aria-label="Seats" className="seats">
+              {seats.map((s) => {
+                const who = s.user_id
+                  ? (names.get(s.user_id) ?? 'Player')
+                  : s.kind === 'computer'
+                    ? 'Computer'
+                    : game.status === 'lobby'
+                      ? 'Open'
+                      : 'Civil Disorder';
+                const canClaim =
+                  game.status === 'lobby' &&
+                  game.nation_assignment === 'pick' &&
+                  s.kind === 'player' &&
+                  !s.user_id &&
+                  members.some((m) => m.user_id === userId);
+                return (
+                  <li key={s.id}>
+                    <span
+                      className="swatch"
+                      aria-hidden="true"
+                      style={{ background: europe.nations.find((n) => n.id === s.nation)?.color }}
+                    />
+                    {nationName(europe.nations, s.nation)}: {who}
+                    {s.user_id === userId && ' (you)'}
+                    {boardState && (
+                      <small>
+                        {' '}
+                        ·{' '}
+                        {
+                          Object.values(boardState.supplyCenters).filter((n) => n === s.nation)
+                            .length
+                        }{' '}
+                        Supply Centers,{' '}
+                        {boardState.units.filter((u) => u.nation === s.nation).length} Units
+                      </small>
+                    )}
+                    {canClaim && (
+                      <button
+                        type="button"
+                        onClick={() => act(() => games.claimNation(id, s.nation))}
+                      >
+                        Claim {nationName(europe.nations, s.nation)}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {game.status === 'active' && mySeat && (
+              <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {phase && (
+            <p>
+              {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind} Phase.
+              Deadline {new Date(phase.deadline).toLocaleString()}.
+            </p>
+          )}
+
+          <h2>Nations</h2>
+          <ul aria-label="Seats" className="seats">
+            {seats.map((s) => {
+              const who = s.user_id
+                ? (names.get(s.user_id) ?? 'Player')
+                : s.kind === 'computer'
+                  ? 'Computer'
+                  : game.status === 'lobby'
+                    ? 'Open'
+                    : 'Civil Disorder';
+              const canClaim =
+                game.status === 'lobby' &&
+                game.nation_assignment === 'pick' &&
+                s.kind === 'player' &&
+                !s.user_id &&
+                members.some((m) => m.user_id === userId);
+              return (
+                <li key={s.id}>
+                  <span
+                    className="swatch"
+                    aria-hidden="true"
+                    style={{ background: europe.nations.find((n) => n.id === s.nation)?.color }}
+                  />
+                  {nationName(europe.nations, s.nation)}: {who}
+                  {s.user_id === userId && ' (you)'}
+                  {boardState && (
+                    <small>
+                      {' '}
+                      ·{' '}
+                      {
+                        Object.values(boardState.supplyCenters).filter((n) => n === s.nation).length
+                      }{' '}
+                      Supply Centers, {boardState.units.filter((u) => u.nation === s.nation).length}{' '}
+                      Units
+                    </small>
+                  )}
+                  {canClaim && (
+                    <button
+                      type="button"
+                      onClick={() => act(() => games.claimNation(id, s.nation))}
+                    >
+                      Claim {nationName(europe.nations, s.nation)}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {game.status === 'active' && mySeat && (
+            <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+          )}
+        </>
       )}
 
       {game.status === 'lobby' && isHost && (

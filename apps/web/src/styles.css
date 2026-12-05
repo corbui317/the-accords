@@ -30,3 +30,90 @@ button {
   font: inherit;
   padding: 0.6rem;
 }
+
+/* Game screen: Map with tabs on a phone, Map with a side panel on a desktop. */
+main:has(.game-layout) {
+  max-width: 80rem;
+}
+.game-layout {
+  display: grid;
+  gap: 0.75rem;
+}
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+.tabs button {
+  flex: 1;
+  border: 1px solid #8884;
+  background: transparent;
+  border-radius: 0.4rem;
+}
+.tabs button[aria-selected='true'] {
+  background: #2b6cb0;
+  color: #fff;
+}
+.pane[data-active='false'] {
+  display: none;
+}
+.seats {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  border: 1px solid #0006;
+  margin-right: 0.4rem;
+  vertical-align: -0.1rem;
+}
+.board {
+  position: relative;
+  border: 1px solid #8886;
+  border-radius: 0.4rem;
+  overflow: hidden;
+}
+.board-scroll {
+  overflow: auto;
+  max-height: 75vh;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.board-scroll svg {
+  display: block;
+  max-width: none;
+}
+.board-zoom {
+  position: absolute;
+  z-index: 1;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: flex;
+  gap: 0.3rem;
+}
+.board-zoom button {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  font-size: 1.3rem;
+  border-radius: 0.4rem;
+  border: 1px solid #8888;
+  background: #fffd;
+  color: #111;
+}
+@media (min-width: 900px) {
+  .tabs {
+    display: none;
+  }
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+  }
+  .pane[data-active='false'] {
+    display: block;
+  }
+}

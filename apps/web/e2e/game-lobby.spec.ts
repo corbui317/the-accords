@@ -38,6 +38,10 @@ test('a Host creates a Game, a second Player joins by link, and the Host starts 
   await hostPage.reload();
   await expect(hostPage.getByRole('list', { name: 'Players' }).getByText('Friendo')).toBeVisible();
   await hostPage.getByRole('button', { name: 'Start Game' }).click();
+  await expect(hostPage.getByTestId('board')).toBeVisible();
+  // On a phone the Game panel is a tab behind the Map.
+  const gameTab = hostPage.getByRole('tab', { name: 'Game' });
+  if (await gameTab.isVisible()) await gameTab.click();
   await expect(hostPage.getByText(/Spring 1901, orders Phase/)).toBeVisible();
   await expect(hostPage.getByText(/^You are /)).toBeVisible();
   await expect(hostPage.getByText('Civil Disorder').first()).toBeVisible();
