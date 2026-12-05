@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { europe } from '@accords/maps';
 import { initialState } from '@accords/engine';
-import { inviteCode, newPlayer } from './support';
+import { admin, inviteCode, newPlayer } from './support';
 
 const nations = europe.nations.map((n) => n.id);
 
@@ -233,5 +233,22 @@ describe('starting a Game', () => {
     await host.service.startGame(id);
     await expect(host.service.startGame(id)).rejects.toThrow('already started');
     expect(await host.service.listPhases(id)).toHaveLength(1);
+  });
+});
+
+describe('sign-up with a long Google name (review)', () => {
+  it('creates the account and trims the profile name to 40 characters', async () => {
+    const created = await admin().auth.admin.createUser({
+      email: `longname-${Date.now()}@example.test`,
+      email_confirm: true,
+      user_metadata: { full_name: 'Alexandria '.repeat(6).trim() },
+    });
+    expect(created.error).toBeNull();
+    const { data } = await admin()
+      .from('profiles')
+      .select('display_name')
+      .eq('id', created.data.user!.id)
+      .single();
+    expect(data?.display_name).toBe('Alexandria '.repeat(6).trim().slice(0, 40));
   });
 });
