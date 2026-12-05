@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { GamePreview } from './game-service';
-import { games } from './games';
+import { europe } from '@accords/maps';
+import { games, nationName } from './games';
 import { navigate } from './router';
 
 export function Join({ code }: { code: string }) {
@@ -35,11 +36,19 @@ export function Join({ code }: { code: string }) {
   return (
     <>
       <h1>Join a Game</h1>
-      {preview && (
+      {preview?.seat_nation ? (
         <p>
-          {preview.host_name} invites you to <strong>{preview.name}</strong> ({preview.members} of{' '}
-          {preview.player_seats} Players so far).
+          {preview.host_name} invites you to take over{' '}
+          <strong>{nationName(europe.nations, preview.seat_nation)}</strong> in{' '}
+          <strong>{preview.name}</strong>.
         </p>
+      ) : (
+        preview && (
+          <p>
+            {preview.host_name} invites you to <strong>{preview.name}</strong> ({preview.members} of{' '}
+            {preview.player_seats} Players so far).
+          </p>
+        )
       )}
       {preview?.is_member ? (
         <button type="button" onClick={() => navigate(`/games/${preview.game_id}`)}>
@@ -47,7 +56,9 @@ export function Join({ code }: { code: string }) {
         </button>
       ) : (
         <button type="button" onClick={join}>
-          Join Game
+          {preview?.seat_nation
+            ? `Take over ${nationName(europe.nations, preview.seat_nation)}`
+            : 'Join Game'}
         </button>
       )}
       {error && <p role="alert">{error}</p>}

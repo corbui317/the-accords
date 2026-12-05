@@ -24,6 +24,8 @@ export type GamePreview = {
   player_seats: number;
   members: number;
   is_member: boolean;
+  // Set when the link hands over one Nation of a Game in play.
+  seat_nation: string | null;
 };
 
 export type GameRow = {
@@ -37,6 +39,7 @@ export type GameRow = {
   retreats_minutes: number;
   adjustments_minutes: number;
   paused: boolean;
+  paused_at: string | null;
   invite_code: string;
   current_phase_id: string | null;
   created_at: string;
@@ -76,6 +79,8 @@ export type OrdersRow = {
   submitted: boolean;
   updated_at: string;
 };
+
+export type SeatInvite = { nation: string; code: string };
 
 export type Submission = { seat_id: string; submitted: boolean };
 
@@ -119,6 +124,19 @@ export function gameService(client: SupabaseClient) {
       rpc<null>(client, 'set_submitted', { p_phase: phaseId, p_submitted: submitted }),
     phaseSubmissions: (phaseId: string) =>
       rpc<Submission[]>(client, 'phase_submissions', { p_phase: phaseId }),
+
+    // Host tools (the database refuses anyone else)
+    setPaused: (gameId: string, paused: boolean) =>
+      rpc<null>(client, 'set_paused', { p_game: gameId, p_paused: paused }),
+    extendDeadline: (gameId: string, minutes: number) =>
+      rpc<string>(client, 'extend_deadline', { p_game: gameId, p_minutes: minutes }),
+    // Takes the Nation from its Player and returns the invite code for the next one.
+    reassignNation: (gameId: string, nation: string) =>
+      rpc<string>(client, 'reassign_nation', { p_game: gameId, p_nation: nation }),
+    leaveInCivilDisorder: (gameId: string, nation: string) =>
+      rpc<null>(client, 'leave_in_civil_disorder', { p_game: gameId, p_nation: nation }),
+    // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.
+    seatInvites: (gameId: string) => rpc<SeatInvite[]>(client, 'seat_invites', { p_game: gameId }),
 
     // What the signed-in Player may read (row-level security decides)
     listGames: () =>

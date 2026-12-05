@@ -72,7 +72,12 @@ async function resolvePhase(phaseId: string): Promise<Outcome> {
   // (Civil Disorder) never have Orders.
   const humans = new Set(seats.filter((s) => s.user_id).map((s) => s.id));
   const orders = saved.filter((o) => humans.has(o.seat_id)).flatMap((o) => o.orders);
-  const { results, nextState } = adjudicate(map, phase.state_before, orders);
+  // Nations nobody plays are in Civil Disorder, whoever held the Seat when the Game began.
+  const position = {
+    ...(phase.state_before as object),
+    civilDisorder: seats.filter((s) => !s.user_id).map((s) => s.nation),
+  };
+  const { results, nextState } = adjudicate(map, position, orders);
 
   const missed = waiting
     .filter((s) => {

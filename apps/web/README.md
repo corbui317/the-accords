@@ -75,7 +75,9 @@ Every change to a Game goes through one Postgres function in `supabase/migration
 
 Tables so far: `games` (Game Settings, status, invite code, current Phase), `game_members` (Players who joined, the Host included), `seats` (one per Nation; Player or Computer; `user_id` null means Civil Disorder once the Game starts), `phases` (Deadline, `state_before`, `results`), `map_starts`. A Seat is created per Nation at creation; Nations are dealt (random Games) or claimed (pick Games) and any member still without a Seat at start is dealt a free one. The invite is a column on `games` (`invite_code`), not a separate table.
 
-Operations so far: `create_game`, `game_preview` (what an invite link shows before joining), `join_game`, `claim_nation`, `start_game`.
+Operations so far: `create_game`, `game_preview` (what an invite link shows before joining), `join_game`, `claim_nation`, `start_game`, and the Host tools below.
+
+Host tools (`20260106000000_host_tools.sql`, all refuse anyone but the Host, and Games not in play): `set_paused` (resume moves the open Deadline later by the length of the pause), `extend_deadline`, `reassign_nation` (takes the Nation from its Player, who leaves the Game and loses their Orders; returns a Seat invite code), `leave_in_civil_disorder`, `seat_invites` (the codes, Host only). A Seat invite is a row in `seat_invites`; `/join/<code>` and `join_game` accept it as well as a lobby code. After two Missed Orders in a row (`seats.missed_count >= 2`, `seatsToPrompt` in `src/host.ts`) the Game screen's "Host tools" section asks the Host to hand the Nation on or leave it in Civil Disorder. Civil Disorder is whatever Seat has no Player: `sync_civil_disorder` and `resolve-phases` keep `civilDisorder` in the Phase position in step with the Seats.
 
 ### Tests
 

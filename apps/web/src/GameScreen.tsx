@@ -2,13 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { europe } from '@accords/maps';
 import { formatOrder } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
-import type { GameRow, MemberRow, OrdersRow, PhaseRow, SeatRow, Submission } from './game-service';
+import type {
+  GameRow,
+  MemberRow,
+  OrdersRow,
+  PhaseRow,
+  SeatInvite,
+  SeatRow,
+  Submission,
+} from './game-service';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
 import { Countdown } from './Countdown';
 import { supabase } from './supabase';
 import { Link } from './Link';
 import { useOrderEntry } from './OrderPanel';
+import { seatsToPrompt } from './host';
 import { resultHighlights, resultMarks, sortPhases } from './history';
 
 type Loaded = {
@@ -18,6 +27,7 @@ type Loaded = {
   phases: PhaseRow[];
   mine: OrdersRow | null;
   submissions: Submission[];
+  invites: SeatInvite[];
 };
 
 const noOrders: Order[] = [];
@@ -28,6 +38,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'map' | 'game'>('map');
   const [viewId, setViewId] = useState<string | null>(null);
+  const [reassign, setReassign] = useState('');
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
@@ -42,13 +53,14 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       games.listPhases(id),
     ]);
     const current = phases.find((p) => p.id === game.current_phase_id);
+    const invites = game.host_id === userId ? await games.seatInvites(id) : [];
     const [myOrders, submissions] =
       game.status === 'active' && current
         ? await Promise.all([games.listOrders(current.id), games.phaseSubmissions(current.id)])
         : [[], []];
     // Row-level security returns only my own Orders while the Phase is open.
-    setData({ game, seats, members, phases, mine: myOrders[0] ?? null, submissions });
-  }, [id]);
+    setData({ game, seats, members, phases, mine: myOrders[0] ?? null, submissions, invites });
+  }, [id, userId]);
 
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
@@ -140,7 +152,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     );
   }
 
-  const { game, seats, members, phases, submissions } = data;
+  const { game, seats, members, phases, submissions, invites } = data;
   const submitted = new Map(submissions.map((x) => [x.seat_id, x.submitted]));
   const iSubmitted = mySeatNow ? submitted.get(mySeatNow.id) === true : false;
   const isHost = game.host_id === userId;
@@ -157,6 +169,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const phaseTitle = (p: PhaseRow) => `${seasonName[p.season]} ${p.year}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
+  const prompts = seatsToPrompt(game, seats, userId);
+  const nationLabel = (nation: string) => nationName(europe.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
 
   return (
@@ -354,6 +368,88 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 );
               })}
             </ul>
+            {game.status === 'active' && isHost && (
+              <section aria-label="Host tools">
+                <h2>Host tools</h2>
+                <p>
+                  <button
+                    type="button"
+                    onClick={() => act(() => games.setPaused(id, !game.paused))}
+                  >
+                    {game.paused ? 'Resume Game' : 'Pause Game'}
+                  </button>{' '}
+                  <button type="button" onClick={() => act(() => games.extendDeadline(id, 60))}>
+                    Extend 1 hour
+                  </button>{' '}
+                  <button type="button" onClick={() => act(() => games.extendDeadline(id, 1440))}>
+                    Extend 1 day
+                  </button>
+                </p>
+                {prompts.length > 0 && (
+                  <ul aria-label="Missed Orders">
+                    {prompts.map((s) => (
+                      <li key={s.id}>
+                        {nationLabel(s.nation)} ({names.get(s.user_id ?? '') ?? 'Player'}) has
+                        missed {s.missed_count} Phases in a row.{' '}
+                        <button
+                          type="button"
+                          onClick={() => act(() => games.reassignNation(id, s.nation))}
+                        >
+                          Hand {nationLabel(s.nation)} to a new Player
+                        </button>{' '}
+                        <button
+                          type="button"
+                          onClick={() => act(() => games.leaveInCivilDisorder(id, s.nation))}
+                        >
+                          Leave {nationLabel(s.nation)} in Civil Disorder
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {invites.length > 0 && (
+                  <ul aria-label="Waiting for a new Player">
+                    {invites.map((i) => (
+                      <li key={i.code}>
+                        <label>
+                          Invite link for {nationLabel(i.nation)}
+                          <input
+                            readOnly
+                            value={inviteUrl(i.code)}
+                            onFocus={(e) => e.target.select()}
+                          />
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <label>
+                  Nation to reassign
+                  <select value={reassign} onChange={(e) => setReassign(e.target.value)}>
+                    <option value="">Choose a Nation</option>
+                    {seats
+                      .filter((s) => s.kind === 'player' && s.user_id !== userId)
+                      .map((s) => (
+                        <option key={s.id} value={s.nation}>
+                          {nationLabel(s.nation)}
+                        </option>
+                      ))}
+                  </select>
+                </label>{' '}
+                <button
+                  type="button"
+                  disabled={!reassign}
+                  onClick={() =>
+                    act(async () => {
+                      await games.reassignNation(id, reassign);
+                      setReassign('');
+                    })
+                  }
+                >
+                  Hand to a new Player
+                </button>
+              </section>
+            )}
             {game.status === 'active' && mySeat && (
               <>
                 <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
