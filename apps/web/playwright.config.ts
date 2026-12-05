@@ -3,7 +3,10 @@ import { localSupabase } from './e2e/support/local-supabase';
 
 const supabase = localSupabase();
 const executablePath = process.env.PW_CHROMIUM_PATH;
+// CI must run the full Chromium build (channel 'chromium'), like the local one: the default
+// headless shell renders the Map differently and has no Web Push, which the tests rely on.
 const launchOptions = executablePath ? { executablePath } : {};
+const channel = executablePath ? {} : { channel: 'chromium' };
 const port = 4173;
 
 export default defineConfig({
@@ -13,8 +16,8 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: `http://localhost:${port}`, trace: 'off' },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], launchOptions } },
-    { name: 'phone', use: { ...devices['Pixel 7'], launchOptions } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], ...channel, launchOptions } },
+    { name: 'phone', use: { ...devices['Pixel 7'], ...channel, launchOptions } },
   ],
   webServer: {
     command: `npm run build && npm run preview`,
