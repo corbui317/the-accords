@@ -1,34 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { tapProvince } from './support/tap';
 import { testSignIn, uniqueEmail } from './support/sign-in';
-
-// A real tap on the Map: finds where a Province's marker is on screen, scrolls it into view
-// (inside the Map and on the page), and clicks that point with the mouse.
-async function tapProvince(page: Page, id: string) {
-  const point = await page.evaluate((province) => {
-    const path = document.querySelector<SVGPathElement>(`path[data-province="${province}"]`);
-    if (!path?.ownerSVGElement) throw new Error(`No Province ${province}`);
-    const svg = path.ownerSVGElement;
-    const scroller = svg.parentElement as HTMLElement;
-    const locate = () => {
-      const p = svg.createSVGPoint();
-      p.x = Number(path.dataset.tapX);
-      p.y = Number(path.dataset.tapY);
-      const q = p.matrixTransform(svg.getScreenCTM() as DOMMatrix);
-      return { x: q.x, y: q.y };
-    };
-    let at = locate();
-    const box = scroller.getBoundingClientRect();
-    scroller.scrollBy(at.x - (box.left + box.width / 2), at.y - (box.top + box.height / 2));
-    at = locate();
-    if (at.y < 0 || at.y > window.innerHeight) {
-      window.scrollBy(0, at.y - window.innerHeight / 2);
-      at = locate();
-    }
-    return at;
-  }, id);
-  await page.mouse.click(point.x, point.y);
-}
 
 async function signedInWithName(page: Page, baseURL: string | undefined, name: string) {
   await testSignIn(page, uniqueEmail(name.toLowerCase()), baseURL);
@@ -99,8 +72,14 @@ test('a Player gives a Move, a Support and a Hold by tapping, edits one, and sub
   await expect(hostPage.locator('path[data-highlight="target"]')).not.toHaveCount(0);
 
   // Edit: send the Army to Wales instead.
+  // Orders are saved as they change; wait for that save before reloading, or the reload
+  // can cut it off.
+  const saved = hostPage.waitForResponse(
+    (r) => r.url().includes('/functions/v1/save-orders') && r.request().method() === 'POST',
+  );
   await tapProvince(hostPage, 'wal');
   await expect(given).toContainText('Army in Liverpool moves to Wales');
+  await saved;
   await expect(given).not.toContainText('moves to Yorkshire');
   await expect(given.getByRole('listitem')).toHaveCount(3);
 

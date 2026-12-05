@@ -96,7 +96,10 @@ describe('retreat Phase', () => {
       ['to a Province that is not adjacent', [retreat('england', 'lvp', 'par')]],
       ['into the sea by Army', [retreat('england', 'lvp', 'iri')]],
       ['for a Unit that was not dislodged', [disband('england', 'fleet', 'lon')]],
-      ['a Move in a retreat Phase', [{ ...retreat('england', 'lvp', 'yor'), kind: 'move' }]],
+      [
+        'a Move in a retreat Phase',
+        [{ kind: 'move', nation: 'england', unit: ref('army', 'lvp'), to: 'yor' }],
+      ],
       [
         'a Hold in a retreat Phase',
         [{ kind: 'hold', nation: 'england', unit: ref('army', 'lvp') }],
@@ -176,7 +179,7 @@ describe('Winter adjustment Phase', () => {
       ['on a home Supply Center of another Nation', [build('england', 'army', 'par')]],
       ['a Fleet in an inland Province', [build('england', 'fleet', 'yor')]],
       ['a build for someone else', [build('france', 'army', 'lvp')]],
-      ['a Move in Winter', [{ kind: 'hold', nation: 'england', unit: ref('fleet', 'lon') }]],
+      ['a Hold in Winter', [{ kind: 'hold', nation: 'england', unit: ref('fleet', 'lon') }]],
       ['a disband when no Unit has to go', [disband('england', 'fleet', 'lon')]],
     ];
     for (const [label, orders] of bad) {

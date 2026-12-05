@@ -19,6 +19,7 @@ type Loaded = {
 };
 
 const noOrders: Order[] = [];
+const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn', winter: 'Winter' };
 
 export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
@@ -219,8 +220,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             {phase && (
               <>
                 <p>
-                  {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind}{' '}
-                  Phase.
+                  {seasonName[phase.season]} {phase.year}, {phase.kind} Phase.
                 </p>
                 {game.status === 'active' && !game.paused && (
                   <Countdown deadline={phase.deadline} />
@@ -310,8 +310,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
         <>
           {phase && (
             <p>
-              {phase.season === 'spring' ? 'Spring' : 'Autumn'} {phase.year}, {phase.kind} Phase.
-              Deadline {new Date(phase.deadline).toLocaleString()}.
+              {seasonName[phase.season]} {phase.year}, {phase.kind} Phase. Deadline{' '}
+              {new Date(phase.deadline).toLocaleString()}.
             </p>
           )}
 

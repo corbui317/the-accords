@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { GameState, MapData, Order, ProvinceId, Unit } from '@accords/engine';
 import { legalBuilds } from '@accords/engine';
-import { legalForUnit, orderableUnits, slotOf } from './orders';
+import { adjustment, legalForUnit, orderableUnits, slotOf } from './orders';
 import { describe, kindLabels, kindsOf, narrow } from './order-entry';
 import type { Kind } from './order-entry';
 import type { Highlight, Mark } from './Board';
@@ -10,6 +10,18 @@ type Selection = { unit: Unit; kind?: Kind; picks: ProvinceId[] };
 
 const sameUnit = (a: Unit, b: { province: string; type: string }) =>
   a.province === b.province && a.type === b.type;
+
+function instructions(phase: GameState['phase'] | undefined, delta: number): string {
+  if (phase === 'retreats') {
+    return 'Tap one of your dislodged Units on the Map to retreat it or disband it. A Unit left without an Order is disbanded.';
+  }
+  if (phase === 'adjustments') {
+    return delta > 0
+      ? 'Tap a highlighted home Supply Center on the Map to build there.'
+      : 'Tap one of your Units on the Map to disband it.';
+  }
+  return 'Tap one of your Units on the Map to give it an Order. Units without an Order hold.';
+}
 
 /**
  * Order entry for one Seat: tap a Unit, pick the kind of Order, tap targets on the Map. Every
@@ -26,10 +38,35 @@ export function useOrderEntry(opts: {
 }) {
   const { map, state, nation, orders, disabled, onChange } = opts;
   const [sel, setSel] = useState<Selection | null>(null);
-  const units = useMemo(() => (state ? orderableUnits(state, nation) : []), [state, nation]);
+  // Winter: the home Supply Center the Player tapped to build on.
+  const [site, setSite] = useState<ProvinceId | null>(null);
+  const winter = state?.phase === 'adjustments';
+  const delta = state && winter ? adjustment(state, nation) : 0;
   const builds = useMemo(
     () => (state ? legalBuilds(map, state, nation) : []),
     [map, state, nation],
+  );
+  const placedBuilds = orders.filter((o) => o.kind === 'build');
+  const placedDisbands = orders.filter((o) => o.kind === 'disband');
+  const buildsLeft = Math.max(0, delta) - placedBuilds.length;
+  const disbandsLeft = Math.max(0, -delta) - placedDisbands.length;
+  const units = useMemo(() => {
+    if (!state) return [];
+    const all = orderableUnits(state, nation);
+    if (!winter) return all;
+    // In Winter only a Nation with too many Units may pick Units, and only up to its surplus.
+    return all.filter(
+      (u) =>
+        legalForUnit(map, state, u).length > 0 &&
+        (disbandsLeft > 0 || placedDisbands.some((o) => o.unit.province === u.province)),
+    );
+  }, [map, state, nation, winter, disbandsLeft, placedDisbands]);
+  const sites = useMemo(
+    () =>
+      [...new Set(builds.map((b) => b.unit.province))].filter(
+        (p) => buildsLeft > 0 || placedBuilds.some((o) => o.unit.province === p),
+      ),
+    [builds, buildsLeft, placedBuilds],
   );
   const options = useMemo(
     () => (sel && state ? legalForUnit(map, state, sel.unit) : []),
@@ -40,6 +77,7 @@ export function useOrderEntry(opts: {
     const slot = slotOf(order);
     onChange((latest) => [...latest.filter((o) => slotOf(o) !== slot), order]);
     setSel(null);
+    setSite(null);
   }
   function clear(order: Order) {
     onChange((latest) => latest.filter((o) => slotOf(o) !== slotOf(order)));
@@ -49,6 +87,7 @@ export function useOrderEntry(opts: {
 
   function tap(province: ProvinceId) {
     if (disabled) return;
+    if (!sel && sites.includes(province)) return setSite(site === province ? null : province);
     if (sel?.kind && narrowed?.next.includes(province)) {
       const picks = [...sel.picks, province];
       const after = narrow(options, sel.kind, picks);
@@ -57,6 +96,7 @@ export function useOrderEntry(opts: {
       return setSel({ ...sel, picks });
     }
     const unit = units.find((u) => u.province === province);
+    setSite(null);
     if (unit) setSel(sel && sameUnit(sel.unit, unit) ? null : { unit, picks: [] });
     else setSel(null);
   }
@@ -86,6 +126,7 @@ export function useOrderEntry(opts: {
     for (const p of sel.picks) highlights[p] = 'picked';
   } else if (!disabled) {
     for (const u of units) highlights[u.province] = 'mine';
+    for (const p of sites) highlights[p] = p === site ? 'selected' : 'target';
   }
 
   const panel = (
@@ -96,7 +137,14 @@ export function useOrderEntry(opts: {
         <p>
           {units.length === 0 && builds.length === 0
             ? 'You have nothing to order this Phase.'
-            : 'Tap one of your Units on the Map to give it an Order. Units without an Order hold.'}
+            : instructions(state?.phase, delta)}
+        </p>
+      )}
+      {!disabled && !sel && winter && delta !== 0 && (
+        <p aria-label="Adjustment balance">
+          {delta > 0
+            ? `You may build ${delta} Unit${delta === 1 ? '' : 's'}: ${placedBuilds.length} chosen.`
+            : `You must disband ${-delta} Unit${delta === -1 ? '' : 's'}: ${placedDisbands.length} chosen. Any you leave are disbanded for you.`}
         </p>
       )}
       {sel && (
@@ -137,16 +185,23 @@ export function useOrderEntry(opts: {
           </button>
         </div>
       )}
-      {!disabled && !sel && builds.length > 0 && (
-        <div role="group" aria-label="Builds">
-          <p>You may build:</p>
+      {!disabled && !sel && site && (
+        <div role="group" aria-label="Build here">
+          <p>
+            <strong>{map.provinces.find((p) => p.id === site)?.name}</strong>
+          </p>
           <div className="order-choices">
-            {builds.map((b) => (
-              <button key={JSON.stringify(b)} type="button" onClick={() => put(b)}>
-                {describe(map, b)}
-              </button>
-            ))}
+            {builds
+              .filter((b) => b.unit.province === site)
+              .map((b) => (
+                <button key={JSON.stringify(b)} type="button" onClick={() => put(b)}>
+                  {describe(map, b)}
+                </button>
+              ))}
           </div>
+          <button type="button" className="quiet" onClick={() => setSite(null)}>
+            Cancel
+          </button>
         </div>
       )}
       <ul aria-label="Orders given">

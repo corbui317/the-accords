@@ -168,6 +168,52 @@ export function Board({
             })}
           </g>
           <g pointerEvents="none">
+            {state.dislodged.map(({ unit: u }) => {
+              const at = unitAnchor(art, u);
+              if (!at) return null;
+              const fill = color.get(u.nation) ?? '#888';
+              const where = provinces.get(u.province)?.name ?? u.province;
+              return (
+                <g
+                  key={`dislodged-${u.province}-${u.type}`}
+                  transform={`translate(${at.x + 18} ${at.y + 16})`}
+                  data-dislodged={u.province}
+                  data-nation={u.nation}
+                  data-type={u.type}
+                  role="img"
+                  aria-label={`Dislodged ${nationName.get(u.nation)} ${u.type === 'army' ? 'Army' : 'Fleet'} in ${where}`}
+                >
+                  {u.type === 'army' ? (
+                    <circle
+                      r={11}
+                      fill={fill}
+                      stroke="#c53030"
+                      strokeWidth={3}
+                      strokeDasharray="4 3"
+                    />
+                  ) : (
+                    <path
+                      d="M-13 -4H13L8 7H-8Z"
+                      fill={fill}
+                      stroke="#c53030"
+                      strokeWidth={3}
+                      strokeDasharray="4 3"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  <text
+                    y={1}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={11}
+                    fontWeight={800}
+                    fill={readable(fill)}
+                  >
+                    {u.type === 'army' ? 'A' : 'F'}
+                  </text>
+                </g>
+              );
+            })}
             {state.units.map((u) => {
               const at = unitAnchor(art, u);
               if (!at) return null;

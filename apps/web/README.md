@@ -103,7 +103,7 @@ How the server checks Orders (decision for every engine-dependent operation): **
 
 Secrecy: `orders` read policy is "a Seat reads its own row, or any member reads once the Phase has `resolved_at`". Who has submitted is shown through `phase_submissions(phase)` (Seat and flag only), never the Orders. `set_submitted` flips the flag without touching the Orders (a Seat with no saved Orders submits an empty list: every Unit holds). Saving Orders in the app withdraws a submission; saving through `saveOrders` takes a `submitted` argument.
 
-Order entry in the app: tap one of your Units (blue outline), choose Hold / Move / Support / Convoy / Retreat / Disband, tap highlighted Provinces (green outline); a choice that is still ambiguous (a coast, a Move by Convoy) shows buttons. Builds are buttons in the Orders panel. Orders save as they change. E2E: `e2e/orders.spec.ts` taps with real mouse clicks at each Province's `data-tap-x/y` anchor (`tapProvince`).
+Order entry in the app: tap one of your Units (blue outline), choose Hold / Move / Support / Convoy / Retreat / Disband, tap highlighted Provinces (green outline); a choice that is still ambiguous (a coast, a Move by Convoy) shows buttons. Orders save as they change. E2E: `e2e/orders.spec.ts` taps with real mouse clicks at each Province's `data-tap-x/y` anchor (`tapProvince`).
 
 ### Resolving Phases
 
@@ -112,3 +112,9 @@ The `resolve-phases` Edge Function (`supabase/functions/resolve-phases`) runs th
 What wakes it: a pg_cron job (`resolve-phases`, every minute) and a trigger on `orders` when a Seat submits, both calling `poke_resolver()`, which posts to the URL in the `service_config` table (`resolver_url`, `resolver_key`) with pg_net. `supabase/seed.sql` sets those for local Supabase; production needs the same two rows (see `docs/setup.md`).
 
 In tests, simulate a Deadline by setting `phases.deadline` into the past with the service client and POSTing to `/functions/v1/resolve-phases` (see `apps/web/test/resolution.test.ts`).
+
+### Retreat and Winter adjustment Phases
+
+The same Order entry covers all three kinds of Phase. In a **retreat** Phase the Board draws dislodged Units (dashed red outline, `data-dislodged`) beside the attacker; tap one to Retreat (highlighted Provinces) or Disband. In **Winter** a Nation with Supply Centers to spare sees its free home Supply Centers highlighted: tap one, then choose the Army or Fleet (and coast) button. A Nation with too many Units taps the Units to disband (any it does not choose are disbanded by the engine). `checkOrders` also caps builds at the surplus and disbands at the shortfall (`adjustment()` in `src/orders.ts`). The Winter Phase is stored with `season = 'winter'` (migration `20260105000000_winter_phase.sql`).
+
+Tests: `test/retreats-adjustments.test.ts` crafts a position by rewriting the current Phase's `kind`/`state_before` with the service client, then plays through the real functions; `e2e/retreats-adjustments.spec.ts` does the same with the UI. Reuse that approach to test any Phase-specific screen.
