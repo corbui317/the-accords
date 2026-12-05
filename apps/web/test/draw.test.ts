@@ -112,14 +112,12 @@ describe('voting for a Draw', () => {
     const outsider = await newPlayer('Out2');
     expect(await outsider.service.listDrawVotes(t.phaseId)).toEqual([]);
     expect(await t.bo.service.listDrawVotes(t.phaseId)).toHaveLength(1);
-    const forged = await t.bo.client
-      .from('draw_votes')
-      .insert({
-        phase_id: t.phaseId,
-        seat_id: crypto.randomUUID(),
-        game_id: t.gameId,
-        agree: true,
-      });
+    const forged = await t.bo.client.from('draw_votes').insert({
+      phase_id: t.phaseId,
+      seat_id: crypto.randomUUID(),
+      game_id: t.gameId,
+      agree: true,
+    });
     expect(forged.error).not.toBeNull();
     const { error } = await outsider.client.rpc('vote_draw', { p_game: t.gameId, p_agree: true });
     expect(error).not.toBeNull();
