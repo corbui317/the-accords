@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -13,7 +13,6 @@ export type TestPlayer = {
 };
 
 const password = 'test-password-1234';
-let counter = 0;
 
 export function admin(): SupabaseClient {
   const { url, serviceRoleKey } = localSupabase();
@@ -24,7 +23,7 @@ export function admin(): SupabaseClient {
 // exactly what the browser has.
 export async function newPlayer(displayName: string): Promise<TestPlayer> {
   const { url, anonKey } = localSupabase();
-  const email = `${displayName.toLowerCase()}-${Date.now()}-${counter++}@example.test`;
+  const email = `${displayName.toLowerCase()}-${randomUUID()}@example.test`;
   const created = await admin().auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw created.error;
   const id = created.data.user.id;
@@ -100,7 +99,7 @@ export function clientWithSession(token: string): SupabaseClient {
 // A Player who signed in with an email link (no password, no second factor yet).
 export async function emailLinkPlayer(displayName: string) {
   const { url, anonKey } = localSupabase();
-  const email = `${displayName.toLowerCase()}-${Date.now()}-${counter++}@example.test`;
+  const email = `${displayName.toLowerCase()}-${randomUUID()}@example.test`;
   const created = await admin().auth.admin.createUser({ email, email_confirm: true });
   if (created.error) throw created.error;
   const id = created.data.user.id;

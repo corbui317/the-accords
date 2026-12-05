@@ -120,7 +120,10 @@ describe('resolving a Phase at its Deadline', () => {
     await passDeadline(t.phaseId);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: false, reason: 'Game paused' }]);
     expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
-    expect(await resolveNow()).not.toContainEqual(expect.objectContaining({ resolved: true }));
+    // The unscoped sweep (what the scheduled job does) must skip it too. It also sweeps Games of
+    // other test files running in parallel, so look at this Game's Phase, not at all outcomes.
+    await resolveNow();
+    expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
 
     await admin().from('games').update({ paused: false }).eq('id', t.gameId);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);

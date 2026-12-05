@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { europe } from '@accords/maps';
 import { initialState } from '@accords/engine';
@@ -239,7 +240,7 @@ describe('starting a Game', () => {
 describe('sign-up with a long Google name (review)', () => {
   it('creates the account and trims the profile name to 40 characters', async () => {
     const created = await admin().auth.admin.createUser({
-      email: `longname-${Date.now()}@example.test`,
+      email: `longname-${randomUUID()}@example.test`,
       email_confirm: true,
       user_metadata: { full_name: 'Alexandria '.repeat(6).trim() },
     });
