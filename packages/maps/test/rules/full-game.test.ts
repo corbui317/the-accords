@@ -1,7 +1,7 @@
 import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
-import { adjudicate, initialState, type GameState } from '../src/index.js';
-import { orders } from '../src/testing.js';
+import { adjudicate, initialState, type GameState } from '@accords/engine';
+import { orders } from '@accords/engine/testing';
 
 /** A scripted Game on the Europe Map: each step names the Orders in the short notation. */
 class ScriptedGame {

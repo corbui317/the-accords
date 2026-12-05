@@ -1,7 +1,7 @@
 import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
-import { adjudicate, formatOrder, legalOrders } from '../../src/index.js';
-import { stateFrom } from '../../src/testing.js';
+import { adjudicate, formatOrder, legalOrders } from '@accords/engine';
+import { stateFrom } from '@accords/engine/testing';
 import { play, playFrom } from './helpers.js';
 
 function retreatPhase(

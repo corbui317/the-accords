@@ -1,7 +1,7 @@
 import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
-import { adjudicate, formatOrder, initialState, legalOrders } from '../src/index.js';
-import { stateFrom } from '../src/testing.js';
+import { adjudicate, formatOrder, initialState, legalOrders } from '@accords/engine';
+import { stateFrom } from '@accords/engine/testing';
 
 function legalTexts(setup: string, province: string): string[] {
   const state = stateFrom(europe, setup);

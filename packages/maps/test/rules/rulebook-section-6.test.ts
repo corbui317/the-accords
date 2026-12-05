@@ -1,7 +1,7 @@
 import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
-import { adjudicate } from '../src/index.js';
-import { orders, stateFrom } from '../src/testing.js';
+import { adjudicate } from '@accords/engine';
+import { orders, stateFrom } from '@accords/engine/testing';
 import { play } from './datc/helpers.js';
 
 describe('RULEBOOK 6 Strength', () => {

@@ -1,7 +1,7 @@
 import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
-import { adjudicate, legalBuilds, pendingNations, type GameState } from '../src/index.js';
-import { orders, stateFrom } from '../src/testing.js';
+import { adjudicate, legalBuilds, pendingNations, type GameState } from '@accords/engine';
+import { orders, stateFrom } from '@accords/engine/testing';
 import { play, playFrom } from './datc/helpers.js';
 
 function phaseOf(state: GameState): string {
