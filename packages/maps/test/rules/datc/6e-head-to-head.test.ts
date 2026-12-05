@@ -26,7 +26,7 @@ describe('DATC 6.E head to head battles and beleaguered garrisons', () => {
     expect(r.dislodged()).toEqual([]);
   });
 
-  it('6.E.3 a Nation gets no help from its own Support in dislodging its own Unit', () => {
+  it('a Nation gets no help from its own Support in dislodging its own Unit', () => {
     const r = play('germany: A kie, A ber, A mun', [
       'A kie - ber',
       'A ber - kie',
@@ -37,9 +37,318 @@ describe('DATC 6.E head to head battles and beleaguered garrisons', () => {
     expect(r.dislodged()).toEqual([]);
   });
 
-  it.todo(
-    '6.E.4 to 6.E.15 non-dislodged losers, beleaguered garrisons and the friendly head to head battle',
-  );
+  it('6.E.3 a Nation gets no help from its own Support in dislodging its own Unit', () => {
+    const r = play('germany: A ber, A mun; england: F kie', [
+      'A ber - kie',
+      'A mun S F kie - ber',
+      'F kie - ber',
+    ]);
+    expect([r.at('ber'), r.at('mun'), r.at('kie')]).toEqual(['A ber', 'A mun', 'F kie']);
+    expect(r.nationAt('ber')).toBe('germany');
+    expect(r.nationAt('kie')).toBe('england');
+    expect(r.outcome('A ber - kie')).toBe('bounced');
+    expect(r.outcome('F kie - ber')).toBe('bounced');
+  });
+
+  it('6.E.4 a loser that is not dislodged still has effect on its attacker area', () => {
+    const r = play(
+      'germany: F hol, F hel, F ska; france: F nth, F bel; england: F edi, F yor, F nwg; ' +
+        'austria: A kie, A ruh',
+      [
+        'F hol - nth',
+        'F hel S F hol - nth',
+        'F ska S F hol - nth',
+        'F nth - hol',
+        'F bel S F nth - hol',
+        'F edi S F nwg - nth',
+        'F yor S F nwg - nth',
+        'F nwg - nth',
+        'A kie S A ruh - hol',
+        'A ruh - hol',
+      ],
+    );
+    expect(r.outcome('F hol - nth')).toBe('bounced');
+    expect(r.outcome('F nth - hol')).toBe('bounced');
+    expect(r.outcome('F nwg - nth')).toBe('bounced');
+    expect(r.outcome('A ruh - hol')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect(
+      ['hol', 'hel', 'ska', 'nth', 'bel', 'edi', 'yor', 'nwg', 'kie', 'ruh'].map((p) => r.at(p)),
+    ).toEqual([
+      'F hol',
+      'F hel',
+      'F ska',
+      'F nth',
+      'F bel',
+      'F edi',
+      'F yor',
+      'F nwg',
+      'A kie',
+      'A ruh',
+    ]);
+  });
+
+  it('6.E.5 a loser dislodged by another Unit still has effect on the winner area', () => {
+    const r = play(
+      'germany: F hol, F hel, F ska; france: F nth, F bel; england: F edi, F yor, F nwg, F lon; ' +
+        'austria: A kie, A ruh',
+      [
+        'F hol - nth',
+        'F hel S F hol - nth',
+        'F ska S F hol - nth',
+        'F nth - hol',
+        'F bel S F nth - hol',
+        'F edi S F nwg - nth',
+        'F yor S F nwg - nth',
+        'F nwg - nth',
+        'F lon S F nwg - nth',
+        'A kie S A ruh - hol',
+        'A ruh - hol',
+      ],
+    );
+    expect(r.dislodged()).toEqual(['nth']);
+    expect(r.outcome('F hol - nth')).toBe('bounced');
+    expect(r.outcome('A ruh - hol')).toBe('bounced');
+    expect(r.outcome('F nwg - nth')).toBe('succeeded');
+    expect(r.nationAt('nth')).toBe('england');
+    expect(r.at('nwg')).toBeUndefined();
+    expect([r.at('hol'), r.at('hel'), r.at('ska'), r.at('bel'), r.at('ruh')]).toEqual([
+      'F hol',
+      'F hel',
+      'F ska',
+      'F bel',
+      'A ruh',
+    ]);
+  });
+
+  it('6.E.6 a Unit not dislodged because of its own Support still has effect', () => {
+    const r = play('germany: F hol, F hel; france: F nth, F bel, F eng; austria: A kie, A ruh', [
+      'F hol - nth',
+      'F hel S F hol - nth',
+      'F nth - hol',
+      'F bel S F nth - hol',
+      'F eng S F hol - nth',
+      'A kie S A ruh - hol',
+      'A ruh - hol',
+    ]);
+    expect(r.outcome('F hol - nth')).toBe('bounced');
+    expect(r.outcome('F nth - hol')).toBe('bounced');
+    expect(r.outcome('A ruh - hol')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect(['hol', 'hel', 'nth', 'bel', 'eng', 'kie', 'ruh'].map((p) => r.at(p))).toEqual([
+      'F hol',
+      'F hel',
+      'F nth',
+      'F bel',
+      'F eng',
+      'A kie',
+      'A ruh',
+    ]);
+  });
+
+  it('6.E.7 no self dislodgement with a beleaguered garrison', () => {
+    const r = play('england: F nth, F yor; germany: F hol, F hel; russia: F ska, F nwy', [
+      'F nth H',
+      'F yor S F nwy - nth',
+      'F hol S F hel - nth',
+      'F hel - nth',
+      'F ska S F nwy - nth',
+      'F nwy - nth',
+    ]);
+    expect(r.dislodged()).toEqual([]);
+    expect(['nth', 'yor', 'hol', 'hel', 'ska', 'nwy'].map((p) => r.at(p))).toEqual([
+      'F nth',
+      'F yor',
+      'F hol',
+      'F hel',
+      'F ska',
+      'F nwy',
+    ]);
+    expect(r.nationAt('nth')).toBe('england');
+  });
+
+  it('6.E.8 no self dislodgement with a beleaguered garrison in a head to head battle', () => {
+    const r = play('england: F nth, F yor; germany: F hol, F hel; russia: F ska, F nwy', [
+      'F nth - nwy',
+      'F yor S F nwy - nth',
+      'F hol S F hel - nth',
+      'F hel - nth',
+      'F ska S F nwy - nth',
+      'F nwy - nth',
+    ]);
+    expect(r.dislodged()).toEqual([]);
+    expect(['nth', 'yor', 'hol', 'hel', 'ska', 'nwy'].map((p) => r.at(p))).toEqual([
+      'F nth',
+      'F yor',
+      'F hol',
+      'F hel',
+      'F ska',
+      'F nwy',
+    ]);
+    expect(r.nationAt('nth')).toBe('england');
+    expect(r.nationAt('nwy')).toBe('russia');
+  });
+
+  it('6.E.9 almost a self dislodgement with a beleaguered garrison', () => {
+    const r = play('england: F nth, F yor; germany: F hol, F hel; russia: F ska, F nwy', [
+      'F nth - nwg',
+      'F yor S F nwy - nth',
+      'F hol S F hel - nth',
+      'F hel - nth',
+      'F ska S F nwy - nth',
+      'F nwy - nth',
+    ]);
+    expect(r.dislodged()).toEqual([]);
+    expect(r.nationAt('nth')).toBe('russia');
+    expect(r.nationAt('nwg')).toBe('england');
+    expect(['yor', 'hol', 'hel', 'ska', 'nwy'].map((p) => r.at(p))).toEqual([
+      'F yor',
+      'F hol',
+      'F hel',
+      'F ska',
+      undefined,
+    ]);
+  });
+
+  it('6.E.10 an almost circular movement with a beleaguered garrison and no self dislodgement', () => {
+    const r = play('england: F nth, F yor; germany: F hol, F hel, F den; russia: F ska, F nwy', [
+      'F nth - den',
+      'F yor S F nwy - nth',
+      'F hol S F hel - nth',
+      'F hel - nth',
+      'F den - hel',
+      'F ska S F nwy - nth',
+      'F nwy - nth',
+    ]);
+    expect(r.dislodged()).toEqual([]);
+    expect(['nth', 'yor', 'hol', 'hel', 'den', 'ska', 'nwy'].map((p) => r.at(p))).toEqual([
+      'F nth',
+      'F yor',
+      'F hol',
+      'F hel',
+      'F den',
+      'F ska',
+      'F nwy',
+    ]);
+  });
+
+  it('6.E.11 beleaguered garrison, then a swap through an adjacent convoy and a two coast Province', () => {
+    // ADR 0005: Support ignores coasts, so the Fleet may enter Spain on either coast.
+    const r = play('france: A spa, F mao, F gol; germany: A mar, A gas; italy: F por, F wes', [
+      'A spa - por via convoy',
+      'F mao C A spa - por',
+      'F gol S F por - spa/nc',
+      'A mar S A gas - spa',
+      'A gas - spa',
+      'F por - spa/nc',
+      'F wes S F por - spa/nc',
+    ]);
+    expect(r.outcome('A spa - por via convoy')).toBe('succeeded');
+    expect(r.outcome('F por - spa/nc')).toBe('succeeded');
+    expect(r.outcome('A gas - spa')).toBe('bounced');
+    expect(r.at('spa/nc')).toBe('F spa/nc');
+    expect(r.nationAt('spa')).toBe('italy');
+    expect(r.at('por')).toBe('A por');
+    expect(r.nationAt('por')).toBe('france');
+    expect([r.at('mao'), r.at('gol'), r.at('mar'), r.at('gas'), r.at('wes')]).toEqual([
+      'F mao',
+      'F gol',
+      'A mar',
+      'A gas',
+      'F wes',
+    ]);
+  });
+
+  it('6.E.12 a Support on an attack on its own Unit can be used for other means', () => {
+    const r = play('austria: A bud, A ser; italy: A vie; russia: A gal, A rum', [
+      'A bud - rum',
+      'A ser S A vie - bud',
+      'A vie - bud',
+      'A gal - bud',
+      'A rum S A gal - bud',
+    ]);
+    expect(r.dislodged()).toEqual([]);
+    expect(['bud', 'ser', 'vie', 'gal', 'rum'].map((p) => r.at(p))).toEqual([
+      'A bud',
+      'A ser',
+      'A vie',
+      'A gal',
+      'A rum',
+    ]);
+  });
+
+  it('6.E.13 a three way beleaguered garrison', () => {
+    const r = play(
+      'england: F edi, F yor; france: F bel, F eng; germany: F nth; russia: F nwg, F nwy',
+      [
+        'F edi S F yor - nth',
+        'F yor - nth',
+        'F bel - nth',
+        'F eng S F bel - nth',
+        'F nth H',
+        'F nwg - nth',
+        'F nwy S F nwg - nth',
+      ],
+    );
+    expect(r.dislodged()).toEqual([]);
+    expect(['edi', 'yor', 'bel', 'eng', 'nth', 'nwg', 'nwy'].map((p) => r.at(p))).toEqual([
+      'F edi',
+      'F yor',
+      'F bel',
+      'F eng',
+      'F nth',
+      'F nwg',
+      'F nwy',
+    ]);
+    expect(r.nationAt('nth')).toBe('germany');
+  });
+
+  it('6.E.14 an illegal head to head battle can still defend', () => {
+    // Edinburgh is not next to Liverpool by sea, so the Fleet's Order is invalid, but
+    // the Fleet still holds with strength one against the Army.
+    const r = play('england: A lvp; russia: F edi', ['A lvp - edi', 'F edi - lvp']);
+    expect(r.outcome('A lvp - edi')).toBe('bounced');
+    expect(r.outcome('F edi - lvp')).toBe('invalid');
+    expect([r.at('lvp'), r.at('edi')]).toEqual(['A lvp', 'F edi']);
+  });
+
+  it('6.E.15 the friendly head to head battle', () => {
+    const r = play(
+      'england: F hol, A ruh; france: A kie, A mun, A sil; germany: A ber, F den, F hel; ' +
+        'russia: F bal, A pru',
+      [
+        'F hol S A ruh - kie',
+        'A ruh - kie',
+        'A kie - ber',
+        'A mun S A kie - ber',
+        'A sil S A kie - ber',
+        'A ber - kie',
+        'F den S A ber - kie',
+        'F hel S A ber - kie',
+        'F bal S A pru - ber',
+        'A pru - ber',
+      ],
+    );
+    expect(r.outcome('A ruh - kie')).toBe('bounced');
+    expect(r.outcome('A kie - ber')).toBe('bounced');
+    expect(r.outcome('A ber - kie')).toBe('bounced');
+    expect(r.outcome('A pru - ber')).toBe('bounced');
+    expect(r.dislodged()).toEqual([]);
+    expect(
+      ['hol', 'ruh', 'kie', 'mun', 'sil', 'ber', 'den', 'hel', 'bal', 'pru'].map((p) => r.at(p)),
+    ).toEqual([
+      'F hol',
+      'A ruh',
+      'A kie',
+      'A mun',
+      'A sil',
+      'A ber',
+      'F den',
+      'F hel',
+      'F bal',
+      'A pru',
+    ]);
+  });
 });
 
 describe('Head to head battles by strength', () => {
