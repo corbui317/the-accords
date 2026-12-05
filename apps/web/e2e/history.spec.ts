@@ -49,6 +49,8 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
   await saved;
   await openTab(hostPage, 'Game');
   await hostPage.getByRole('button', { name: 'Submit Orders' }).click();
+  // The Game screen replaces the lobby when the Host starts; wait for it before using tabs.
+  await expect(friendPage.getByTestId('board')).toBeVisible();
   await openTab(friendPage, 'Game');
   await friendPage.getByRole('button', { name: 'Submit Orders' }).click();
 

@@ -74,8 +74,12 @@ test('a Player gives a Move, a Support and a Hold by tapping, edits one, and sub
   // Edit: send the Army to Wales instead.
   // Orders are saved as they change; wait for that save before reloading, or the reload
   // can cut it off.
+  // Match the save that carries Wales: an earlier save's response may still be in flight.
   const saved = hostPage.waitForResponse(
-    (r) => r.url().includes('/functions/v1/save-orders') && r.request().method() === 'POST',
+    (r) =>
+      r.url().includes('/functions/v1/save-orders') &&
+      r.request().method() === 'POST' &&
+      (r.request().postData() ?? '').includes('"wal"'),
   );
   await tapProvince(hostPage, 'wal');
   await expect(given).toContainText('Army in Liverpool moves to Wales');
