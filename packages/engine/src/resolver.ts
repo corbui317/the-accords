@@ -39,6 +39,9 @@ export class Resolver {
   private readonly movesTo = new Map<ProvinceId, Entry[]>();
   private readonly convoys: Entry[];
   private readonly depList: Entry[] = [];
+  /** When each Order started being resolved, so that an older guess can be told from a newer. */
+  private readonly started = new Map<Entry, number>();
+  private clock = 0;
 
   constructor(
     private readonly ix: MapIndex,
@@ -68,6 +71,7 @@ export class Resolver {
     const old = this.depList.length;
     entry.resolution = false;
     entry.state = GUESSING;
+    this.started.set(entry, this.clock++);
     const first = this.evaluate(entry);
     if (this.depList.length === old) {
       // A backup rule may already have settled this Order while it was being evaluated.
@@ -77,7 +81,7 @@ export class Resolver {
       }
       return entry.resolution;
     }
-    if (this.depList[old] !== entry) {
+    if (this.dependsOnOlderGuess(entry, old)) {
       // Depends on somebody else's guess: keep this result as a guess of its own, so that it
       // is settled together with that guess and not worked out again each time it is asked.
       this.depList.push(entry);
@@ -89,6 +93,12 @@ export class Resolver {
     entry.resolution = true;
     entry.state = GUESSING;
     const second = this.evaluate(entry);
+    if (this.dependsOnOlderGuess(entry, old)) {
+      // The outcome rests on a guess made further out, so it is not settled yet.
+      this.depList.push(entry);
+      entry.resolution = first;
+      return first;
+    }
     if (first === second) {
       this.forget(old);
       entry.resolution = first;
@@ -105,6 +115,14 @@ export class Resolver {
       return false;
     }
     return this.resolve(entry);
+  }
+
+  /** Whether an Order guessed before `entry` started, and still unsettled, was used since `old`. */
+  private dependsOnOlderGuess(entry: Entry, old: number): boolean {
+    const mine = this.started.get(entry) as number;
+    return this.depList
+      .slice(old)
+      .some((d) => d !== entry && d.state === GUESSING && (this.started.get(d) ?? mine) < mine);
   }
 
   /** Drops the guesses made since `old`. Orders already settled stay settled. */
