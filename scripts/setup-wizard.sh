@@ -462,26 +462,47 @@ stage_write() {
   pause "Press Enter to finish"
 }
 
-stage_deploy() {
-  stage "Deploy the database and the functions"
+stage_database() {
+  stage "Database: link the project and push the migrations"
   gate || return 0
   local ref
   ref=$(need SUPABASE_PROJECT_REF)
   if [[ -z "$ref" ]]; then
-    note_skip "Deploy the database and functions (needs the project ref from stage 1)"
+    note_skip "Database push (needs the project ref from stage 1)"
     return 0
   fi
   say "Run these in the repo, in a terminal where SUPABASE_ACCESS_TOKEN is set (it is in $ENV_FILE):"
   say "    npx supabase link --project-ref $ref"
   say "    npx supabase db push"
+  note "Never run supabase/seed.sql against this project: it is local-only (it allows password sign-ins)."
+  note "Do not add allow_password_sessions or push_sender rows to service_config."
+  note "The functions are deployed after the scheduler key exists (stages 8 and 9)."
+  pause "Press Enter when the push has succeeded"
+}
+
+stage_functions() {
+  stage "Deploy the functions"
+  gate || return 0
+  local ref
+  ref=$(need SUPABASE_PROJECT_REF)
+  if [[ -z "$ref" ]]; then
+    note_skip "Deploy the functions (needs the project ref from stage 1)"
+    return 0
+  fi
+  warn "Deploy only after the scheduler key exists (previous stage). After you create or rotate that key,"
+  warn "run these again to be safe: the two scheduled functions must see the new key."
+  say "Run these in the repo, with SUPABASE_ACCESS_TOKEN set:"
   say "    npx supabase functions deploy save-orders"
   say "    npx supabase functions deploy resolve-phases --no-verify-jwt"
   say "    npx supabase functions deploy send-notifications --no-verify-jwt"
-  note "Never run supabase/seed.sql against this project: it is local-only (it allows password sign-ins)."
   note "save-orders keeps JWT verification on (Players' sign-in token). The other two are called by the"
   note "database with the scheduler key, which they check themselves."
-  note "Do not add allow_password_sessions or push_sender rows to service_config."
-  pause "Press Enter when the push and all three deploys have succeeded"
+  pause "Press Enter when all three deploys have succeeded"
+  say "Last step, once a Phase has resolved by itself (submit Orders in a test Game):"
+  step "Project Settings → API Keys → Legacy anon, service_role API keys → disable them."
+  note "That also kills any legacy key that was ever copied. It can be undone in the dashboard."
+  note_skip "After a Phase resolves in production: turn the legacy API keys off in the Supabase dashboard"
+  pause "Press Enter to finish"
 }
 
 # store_scheduler_key REF KEY: put the resolver_url row and the Vault secret into the hosted database
@@ -519,7 +540,7 @@ stage_scheduler() {
   fi
   say "Every minute the database wakes resolve-phases and send-notifications with a secret key named"
   say "scheduler. The key lives in Supabase Vault, never in $ENV_FILE, so you only copy it once, now."
-  warn "The functions from the previous stage must be deployed, and the database pushed, before this."
+  warn "The database must be pushed (previous stage). Deploy the functions only AFTER this stage."
   open_url "$SB_DASH/project/${ref}/settings/api-keys"
   step "On the 'Publishable key and secret keys' tab, under Secret keys, click Create new secret key."
   step "Name: scheduler. Create, then reveal and copy the key (starts with sb_secret_)."
@@ -542,16 +563,13 @@ stage_scheduler() {
     note_skip "Scheduler key: run the SQL above in the Supabase SQL editor (docs/setup.md, Scheduled Phase resolution)"
   fi
   SCHEDULER_KEY=""
-  say "Last step, once a Phase has resolved by itself (submit Orders in a test Game):"
-  step "Project Settings → API Keys → Legacy anon, service_role API keys → disable them."
-  note "That also kills any legacy key that was ever copied. It can be undone in the dashboard."
-  note_skip "After a Phase resolves in production: turn the legacy API keys off in the Supabase dashboard"
-  pause "Press Enter to finish"
+  note_skip "Redeploy resolve-phases and send-notifications after creating or rotating the scheduler key (next stage)"
+  pause "Press Enter to go on to deploying the functions"
 }
 
 run_wizard() {
 
-TOTAL_STAGES=8
+TOTAL_STAGES=9
 
 # Always run from the repo root and keep local values in the git-ignored .env.local.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -565,8 +583,9 @@ stage_email_mfa
 stage_push
 stage_vercel
 stage_write
-stage_deploy
+stage_database
 stage_scheduler
+stage_functions
 
 finish
 }
