@@ -44,6 +44,22 @@ describe('legalOrders in an orders Phase', () => {
     const texts = legalTexts('france: A par, A bur', 'par');
     expect(texts).not.toContain('A par S A bur - par');
   });
+  it('lists nothing for a Unit whose Nation is in Civil Disorder', () => {
+    const state = stateFrom(europe, 'france: A par; germany: A mun', { civilDisorder: ['france'] });
+    const unit = state.units.find((u) => u.province === 'par');
+    if (!unit) throw new Error('no unit');
+    expect(legalOrders(europe, state, unit)).toEqual([]);
+  });
+
+  it('lists nothing for a Unit that is not on the board', () => {
+    const state = stateFrom(europe, 'france: A par');
+    expect(legalOrders(europe, state, { nation: 'france', type: 'army', province: 'bur' })).toEqual(
+      [],
+    );
+    expect(
+      legalOrders(europe, state, { nation: 'germany', type: 'army', province: 'par' }),
+    ).toEqual([]);
+  });
 });
 
 describe('legalOrders against adjudicate', () => {

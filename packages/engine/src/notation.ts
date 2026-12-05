@@ -23,7 +23,7 @@ interface Place {
 }
 
 function parsePlace(token: string): Place | undefined {
-  const match = /^([a-z][a-z0-9_]*)(?:\/([a-z]+))?$/i.exec(token);
+  const match = /^([a-z][a-z0-9_]*)(?:\/([a-z]+))?$/.exec(token.toLowerCase());
   if (!match) return undefined;
   const province = match[1] as ProvinceId;
   return match[2] === undefined ? { province } : { province, coast: match[2] };
