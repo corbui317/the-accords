@@ -37,3 +37,9 @@ jobs:
       - run: npm run test:e2e
       - if: always()
         run: npm run db:stop
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: apps/web/test-results
+          retention-days: 7
