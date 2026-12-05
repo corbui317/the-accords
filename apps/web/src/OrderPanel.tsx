@@ -21,7 +21,8 @@ export function useOrderEntry(opts: {
   nation: string;
   orders: Order[];
   disabled: boolean;
-  onChange: (orders: Order[]) => void;
+  /** Gets a function from the latest Orders to the new ones, so quick taps never overwrite each other. */
+  onChange: (change: (latest: Order[]) => Order[]) => void;
 }) {
   const { map, state, nation, orders, disabled, onChange } = opts;
   const [sel, setSel] = useState<Selection | null>(null);
@@ -37,11 +38,11 @@ export function useOrderEntry(opts: {
 
   function put(order: Order) {
     const slot = slotOf(order);
-    onChange([...orders.filter((o) => slotOf(o) !== slot), order]);
+    onChange((latest) => [...latest.filter((o) => slotOf(o) !== slot), order]);
     setSel(null);
   }
   function clear(order: Order) {
-    onChange(orders.filter((o) => slotOf(o) !== slotOf(order)));
+    onChange((latest) => latest.filter((o) => slotOf(o) !== slotOf(order)));
   }
 
   const narrowed = sel?.kind ? narrow(options, sel.kind, sel.picks) : null;

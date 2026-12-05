@@ -24,6 +24,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [tab, setTab] = useState<'map' | 'game'>('map');
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+  const latest = useRef<Order[]>(noOrders);
 
   const load = useCallback(async () => {
     const game = await games.getGame(id);
@@ -67,6 +69,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     phaseNow?.resolved_at != null ||
     (phaseNow ? new Date(phaseNow.deadline).getTime() <= Date.now() : true);
   const myOrders = draft ?? data?.mine?.orders ?? noOrders;
+  if (pending.current === 0) latest.current = myOrders;
   const entry = useOrderEntry({
     map: europe,
     state: stateNow,
@@ -77,16 +80,22 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   });
 
   // Orders are saved as they change, one request at a time; changing them withdraws a submission.
-  function saveOrders(orders: Order[]) {
+  function saveOrders(change: (latest: Order[]) => Order[]) {
     if (!phaseNow) return;
     const phaseId = phaseNow.id;
+    const orders = change(latest.current);
+    latest.current = orders;
     setDraft(orders);
     setError('');
+    pending.current += 1;
     saving.current = saving.current
       .then(() => games.saveOrders(phaseId, orders, false))
       .then(() => load())
       .catch((e: Error) => setError(e.message))
-      .finally(() => setDraft(null));
+      .finally(() => {
+        pending.current -= 1;
+        if (pending.current === 0) setDraft(null);
+      });
   }
 
   if (data === undefined) return <div aria-busy="true">{error || 'Loading…'}</div>;
