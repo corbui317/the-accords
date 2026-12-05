@@ -3,8 +3,9 @@
 // `supabase status` instead of being written in seed.sql, so no key-shaped string is committed.
 // Production stores its own `scheduler` key, see docs/setup.md.
 import { execFileSync } from 'node:child_process';
+import { parseStatus } from './parse-status.mjs';
 
-const status = JSON.parse(
+const status = parseStatus(
   execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8' }),
 );
 const key = status.SECRET_KEY;
