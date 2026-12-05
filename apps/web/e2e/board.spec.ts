@@ -54,6 +54,12 @@ test('the Game screen draws the starting position with Nation colours from the M
     // Map with tabs: the Map first, the Game panel behind a tab.
     await expect(page.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('list', { name: 'Seats' })).toBeHidden();
+    // The page must fit the phone's width. If anything pokes out (the header did in CI, where the
+    // fonts are wider), a mobile browser zooms the whole page out to fit it, which shifts the Map
+    // in the screenshot below and made it differ by about 5%.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   } else {
     // Map with a side panel: both at once, no tabs.
     await expect(page.getByRole('tablist')).toBeHidden();
