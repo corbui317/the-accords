@@ -58,7 +58,10 @@ test('the Game screen draws the starting position with Nation colours from the M
     // Map with a side panel: both at once, no tabs.
     await expect(page.getByRole('tablist')).toBeHidden();
     await expect(page.getByRole('list', { name: 'Seats' })).toBeVisible();
-    await expect(page.getByText('Austria-Hungary: Civil Disorder')).toBeVisible();
+    // Nations are dealt at random, so only the counts are fixed: the Host and six in Civil Disorder.
+    await expect(page.getByRole('list', { name: 'Seats' }).getByText(/Civil Disorder/)).toHaveCount(
+      6,
+    );
   }
 
   await expect(page.locator('.board')).toHaveScreenshot('starting-position.png', {
@@ -74,10 +77,10 @@ test('on a phone the Game tab shows the Nations with their centers and Units', a
   await startedGame(page, baseURL);
   await page.getByRole('tab', { name: 'Game' }).click();
   await expect(page.getByRole('list', { name: 'Seats' })).toBeVisible();
-  await expect(
-    page.getByText('England: Mapper (you)').or(page.getByText(/Civil Disorder/).first()),
-  ).toBeVisible();
-  await expect(page.getByText('Russia: Civil Disorder · 4 Supply Centers, 4 Units')).toBeVisible();
+  // Nations are dealt at random: check the Host's own Seat and the six in Civil Disorder.
+  const seats = page.getByRole('list', { name: 'Seats' });
+  await expect(seats.getByText(/Mapper \(you\)/)).toBeVisible();
+  await expect(seats.getByText(/Civil Disorder · \d+ Supply Centers, \d+ Units/)).toHaveCount(6);
   await page.getByRole('tab', { name: 'Map' }).click();
   await expect(page.getByTestId('board')).toBeVisible();
 });
