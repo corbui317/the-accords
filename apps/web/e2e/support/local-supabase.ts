@@ -5,6 +5,7 @@ export type LocalSupabase = {
   anonKey: string;
   serviceRoleKey: string;
   mailUrl: string;
+  jwtSecret: string;
 };
 
 let cached: LocalSupabase | undefined;
@@ -22,6 +23,7 @@ export function localSupabase(): LocalSupabase {
       anonKey: s.ANON_KEY ?? s.PUBLISHABLE_KEY,
       serviceRoleKey: s.SERVICE_ROLE_KEY ?? s.SECRET_KEY,
       mailUrl: s.MAILPIT_URL ?? s.INBUCKET_URL,
+      jwtSecret: s.JWT_SECRET,
     };
   }
   return cached;

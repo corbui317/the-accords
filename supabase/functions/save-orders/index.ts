@@ -39,6 +39,22 @@ Deno.serve(async (req: Request) => {
   const userId = who.ok ? ((await who.json()) as { id?: string }).id : undefined;
   if (!userId) return reply({ error: 'Sign in first' }, 401);
 
+  // Email-link sign-ins need their second factor. The database decides (see the second_factor
+  // migration): calling session_ok with the Player's own token is refused when it should be.
+  const allowed = await fetch(`${url}/rest/v1/rpc/session_ok`, {
+    method: 'POST',
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  });
+  if (!allowed.ok) {
+    const err = (await allowed.json().catch(() => ({}))) as { message?: string };
+    return reply({ error: err.message ?? 'A second factor is required' }, 403);
+  }
+
   let body: { phase_id?: string; orders?: unknown; submitted?: boolean };
   try {
     body = await req.json();

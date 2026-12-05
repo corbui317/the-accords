@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { emailedLink, testSignIn, uniqueEmail } from './support/sign-in';
+import { freshTotpCode } from './support/totp';
 
 test('a Player signs in with an email link, names themselves, and stays signed in', async ({
   page,
@@ -12,6 +13,11 @@ test('a Player signs in with an email link, names themselves, and stays signed i
   await expect(page.getByText('Check your email')).toBeVisible();
 
   await page.goto(await emailedLink(email));
+  // Email-link sign-ins must add a second factor first (see second-factor.spec.ts).
+  await page.getByRole('button', { name: 'Set up authenticator app' }).click();
+  const secret = (await page.getByTestId('totp-secret').textContent()) ?? '';
+  await page.getByLabel('Code').fill(await freshTotpCode(secret));
+  await page.getByRole('button', { name: 'Verify and finish' }).click();
   await page.getByLabel('Display name').fill('Ada');
   await page.getByRole('button', { name: 'Save name' }).click();
   await expect(page.getByRole('heading', { name: 'Your Games' })).toBeVisible();

@@ -4,3 +4,6 @@
 insert into public.service_config (key, value) values
   ('resolver_url', 'http://supabase_kong_the-accords:8000/functions/v1/resolve-phases'),
   ('resolver_key', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU');
+
+-- Local development and tests sign in with passwords, which count as a full session here only.
+insert into public.service_config (key, value) values ('allow_password_sessions', 'true');

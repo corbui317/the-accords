@@ -14,7 +14,7 @@ It has six stages. Each one opens the right page, tells you what to click and as
 
 1. Supabase: account, project, project ref, URL, anon key, service role key, database password, personal access token.
 2. Google sign-in: Google Cloud project, consent screen (External, Testing, friends as test users), OAuth client with the Supabase callback URL `https://<ref>.supabase.co/auth/v1/callback`, then enabling Google in Supabase and setting the Site URL and Redirect URLs (`http://localhost:5173` and your Vercel domain).
-3. Email sign-in and two-factor: reminders only (the built-in mailer is rate-limited; add custom SMTP before real play) and enabling TOTP.
+3. Email sign-in and two-factor: reminders only (the built-in mailer is rate-limited; add custom SMTP before real play) and enabling TOTP (email-link Players must enrol an authenticator app; Google sign-ins skip it). Do not add an `allow_password_sessions` row to `service_config` in production: it exists only in the local seed and would let password sessions skip the second factor.
 4. Web Push: generates VAPID keys with `npx web-push generate-vapid-keys` and asks for `VAPID_SUBJECT` (`mailto:you@example.com`).
 5. Vercel: import `corbui317/the-accords`, framework Vite, the three `VITE_` variables for Production and Preview. Root and build settings are finalised after milestone 2 lands.
 6. Save values: sets the GitHub Actions secrets and the Supabase Edge Function secrets (prints the command if the `supabase` CLI is missing).

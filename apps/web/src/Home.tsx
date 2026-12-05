@@ -5,6 +5,8 @@ import { supabase } from './supabase';
 import { GamesList } from './GamesList';
 import { GameScreen } from './GameScreen';
 import { Join } from './Join';
+import { Link } from './Link';
+import { Security } from './SecondFactor';
 import { NewGame } from './NewGame';
 import { pendingInviteKey } from './games';
 import { navigate, usePath } from './router';
@@ -91,6 +93,7 @@ export function Home({ session }: { session: Session }) {
         >
           Change name
         </button>
+        <Link to="/security">Security</Link>
         <button type="button" onClick={() => supabase.auth.signOut()}>
           Sign out
         </button>
@@ -107,5 +110,6 @@ function route(path: string, userId: string) {
   const game = /^\/games\/([\w-]+)$/.exec(path);
   if (game?.[1]) return <GameScreen key={game[1]} id={game[1]} userId={userId} />;
   if (path === '/new') return <NewGame />;
+  if (path === '/security') return <Security />;
   return <GamesList />;
 }

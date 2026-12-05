@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -64,4 +65,58 @@ export async function passDeadline(phaseId: string) {
     .update({ deadline: new Date(Date.now() - 1000).toISOString() })
     .eq('id', phaseId);
   if (error) throw error;
+}
+
+// A signed-in session for a user whose sign-in method we choose: `methods` are the Supabase
+// authentication methods ('otp' for an email link, 'oauth' for Google, 'password'), which the server
+// reads from the session token. Built by signing the token with the local development JWT secret.
+export function sessionToken(userId: string, methods: string[], aal: 'aal1' | 'aal2' = 'aal1') {
+  const { jwtSecret } = localSupabase();
+  const now = Math.floor(Date.now() / 1000);
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const body = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({
+    iss: 'supabase-demo',
+    sub: userId,
+    role: 'authenticated',
+    aud: 'authenticated',
+    aal,
+    amr: methods.map((method) => ({ method, timestamp: now })),
+    session_id: crypto.randomUUID(),
+    iat: now,
+    exp: now + 3600,
+  })}`;
+  return `${body}.${createHmac('sha256', jwtSecret).update(body).digest('base64url')}`;
+}
+
+// A client signed in the way `methods` says, without going through Auth (see sessionToken).
+export function clientWithSession(token: string): SupabaseClient {
+  const { url, anonKey } = localSupabase();
+  return createClient(url, anonKey, {
+    auth: { persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+}
+
+// A Player who signed in with an email link (no password, no second factor yet).
+export async function emailLinkPlayer(displayName: string) {
+  const { url, anonKey } = localSupabase();
+  const email = `${displayName.toLowerCase()}-${Date.now()}-${counter++}@example.test`;
+  const created = await admin().auth.admin.createUser({ email, email_confirm: true });
+  if (created.error) throw created.error;
+  const id = created.data.user.id;
+  await admin().from('profiles').update({ display_name: displayName }).eq('id', id);
+  return { id, email, signIn: () => emailLinkClient(email), url, anonKey };
+}
+
+// Signs in with a freshly generated email link, as clicking the link in an email does.
+export async function emailLinkClient(email: string): Promise<SupabaseClient> {
+  const link = await admin().auth.admin.generateLink({ type: 'magiclink', email });
+  if (link.error) throw link.error;
+  const client = anonymousClient();
+  const verified = await client.auth.verifyOtp({
+    token_hash: link.data.properties.hashed_token,
+    type: 'magiclink',
+  });
+  if (verified.error) throw verified.error;
+  return client;
 }
