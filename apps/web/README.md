@@ -4,22 +4,14 @@ The Accords web app: React + Vite, backed by Supabase (Postgres, Auth, later Rea
 
 ## Run it locally
 
-Needs Node 22+ and Docker.
+Needs Docker. From the repo root:
 
 ```
-npm ci
-npm run db:start      # starts local Supabase (Docker) and applies supabase/migrations
-npx supabase status -o env   # shows the local API URL and keys
+docker compose up --build                                       # the app as Operators run it, on http://localhost:8080
+docker compose -f compose.yaml -f compose.dev.yaml up --build   # development: Vite with hot reload on http://localhost:5173
 ```
 
-Create `.env.local` in the repo root (git-ignored) with the local values:
-
-```
-VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_PUBLISHABLE_KEY=<PUBLISHABLE_KEY from supabase status>
-```
-
-Then `npm run dev -w @accords/web` and open http://localhost:5173.
+The app server (`apps/server`) applies `supabase/migrations` on start (each once, recorded in `accords_migrations`), makes its session secret on first start, serves `apps/web/dist` and the JSON API under `/api/`. The dev override also restarts the server when `apps/server` changes and publishes the database on `127.0.0.1:5432`. Game screens still talk to Supabase until ticket #44 moves them to the server.
 
 ## Commands (run from the repo root)
 
@@ -58,9 +50,10 @@ The secret key is used only by tests (the CLI's `SECRET_KEY` from `supabase stat
 
 ## Sign-in
 
-- Email link: `signInWithOtp`. The link returns to the app origin, which must be in the Auth redirect URLs (`supabase/config.jsonc` for local; the Supabase dashboard in production, see `docs/setup.md`).
-- Display name: stored in `profiles.display_name`; a new Player is asked for one after first sign-in.
-- Google: the "Sign in with Google" button is always shown. It works once the Google provider is enabled with a client ID and secret. Production: `scripts/setup-wizard.sh` (stage 2) or the dashboard. Local: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in the environment before `npm run db:start` (the Google block in `supabase/config.jsonc` reads them), and add `http://127.0.0.1:54321/auth/v1/callback` as an authorised redirect URI on the Google OAuth client. Without them the button shows Supabase's error.
+- Username and password (ADR 0010): `POST /api/sign-up` and `POST /api/sign-in` take `{ username, password }` and set an HTTP-only session cookie signed with the server's secret; `POST /api/sign-out` clears it; `GET /api/session` returns `{ id, username, displayName }` or 401. Usernames are 3 to 20 lower-case letters, digits or underscores, unique and fixed (`public.accounts`); passwords are hashed with scrypt.
+- Display name: stored in `profiles.display_name` (`PUT /api/profile`); a new Player is asked for one after sign-up.
+- E2E helpers: `signUp(page, uniqueUsername('label'))` in `e2e/support/sign-in.ts`.
+- The Supabase notes below (two-factor, `testSignIn`) describe the code the later tickets replace.
 - Two-factor (TOTP): `SecondFactorGate` (src/SecondFactor.tsx) wraps the app. It asks the server `session_ok()`; an email-link session without a second factor is shown the enrol screen (QR code + secret) or, when it already has a verified factor, the code screen. Google (OAuth) sessions and sessions at aal2 pass. `/security` (Security link) removes and re-enrols the authenticator app.
 - Server rule (migration `20260108000000_second_factor.sql`): `second_factor_ok()` is true for aal2, an `oauth` sign-in, or a `password` sign-in only when `service_config.allow_password_sessions = 'true'` (local seed only; never set in production). PostgREST runs `require_second_factor` (pre-request hook) before every request from a signed-in Player, so every RPC and table read is refused (HTTP 403, "second factor") without it; `is_game_member` also checks it (covers Realtime); the `save-orders` Edge Function calls `session_ok()` with the Player's token. New Edge Functions that act for a Player must do the same.
 - Tests: `test/support.ts` has `emailLinkPlayer`/`emailLinkClient` (real email-link session), `sessionToken(userId, ['oauth'])` (token signed with the local JWT secret to fake another sign-in method) and `e2e/support/totp.ts` (`freshTotpCode(secret)`). `testSignIn` in e2e now injects a password session (Google-equivalent locally); use `second-factor.spec.ts`'s email flow for real email-link tests.

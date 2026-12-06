@@ -1,54 +1,61 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { supabase } from './supabase';
+import { api } from './api';
+import type { Me } from './api';
 
-export function SignIn() {
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
+  const [creating, setCreating] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  async function sendLink(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (error) setError(error.message);
-    else setSent(true);
-  }
-
-  async function google() {
-    setError('');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-    if (error) setError(error.message);
+    try {
+      onSignedIn(await api<Me>('POST', creating ? 'sign-up' : 'sign-in', { username, password }));
+    } catch (err) {
+      setError((err as Error).message);
+    }
   }
 
   return (
     <main>
       <h1>The Accords</h1>
-      {sent ? (
-        <p role="status">Check your email for a sign-in link.</p>
-      ) : (
-        <form onSubmit={sendLink}>
-          <label>
-            Email
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <button type="submit">Email me a sign-in link</button>
-        </form>
-      )}
-      <button type="button" onClick={google}>
-        Sign in with Google
+      <h2>{creating ? 'Create an account' : 'Sign in'}</h2>
+      <form onSubmit={submit}>
+        <label>
+          Username
+          <input
+            required
+            autoComplete="username"
+            autoCapitalize="none"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            required
+            minLength={creating ? 8 : undefined}
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button type="submit">{creating ? 'Create account' : 'Sign in'}</button>
+      </form>
+      {creating && <p>Your username can't be changed later. Your display name can.</p>}
+      <button
+        type="button"
+        onClick={() => {
+          setCreating(!creating);
+          setError('');
+        }}
+      >
+        {creating ? 'I already have an account' : 'Create an account'}
       </button>
       {error && <p role="alert">{error}</p>}
     </main>

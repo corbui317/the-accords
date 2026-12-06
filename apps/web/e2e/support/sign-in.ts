@@ -1,6 +1,23 @@
 import { createClient } from '@supabase/supabase-js';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { localSupabase } from './local-supabase';
+
+export const testPassword = 'test-password-1234';
+
+export function uniqueUsername(label: string): string {
+  return `${label}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+// Creates an account through the sign-up form and lands on the display name screen.
+export async function signUp(page: Page, username: string, password = testPassword): Promise<void> {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Your display name' })).toBeVisible();
+}
 
 export function uniqueEmail(label: string): string {
   return `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;

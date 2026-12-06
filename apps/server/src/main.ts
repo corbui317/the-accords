@@ -1,0 +1,139 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  AccountError,
+  clearedSessionCookieHeader,
+  sessionAccountId,
+  sessionCookie,
+  sessionCookieHeader,
+  sessionToken,
+  signIn,
+  signUp,
+} from './accounts.ts';
+import { asPlayer, migrate, pool, serverSecret } from './db.ts';
+
+const port = Number(process.env.PORT ?? 8080);
+const webDir = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+await migrate();
+const secret = await serverSecret('session');
+
+type Me = { id: string; username: string; displayName: string };
+
+async function me(accountId: string): Promise<Me | null> {
+  const { rows } = await pool.query<Me>(
+    `select a.id, a.username, p.display_name as "displayName"
+     from public.accounts a join public.profiles p on p.id = a.id
+     where a.id = $1`,
+    [accountId],
+  );
+  return rows[0] ?? null;
+}
+
+function cookie(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return undefined;
+}
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (!req.headers['content-type']?.startsWith('application/json')) {
+    throw new AccountError('Send JSON');
+  }
+  let text = '';
+  for await (const chunk of req) {
+    text += chunk;
+    if (text.length > 10_000) throw new AccountError('Too large');
+  }
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new AccountError('Send JSON');
+  }
+}
+
+function json(res: ServerResponse, status: number, data: unknown, headers = {}): void {
+  res.writeHead(status, { 'content-type': 'application/json', ...headers });
+  res.end(JSON.stringify(data));
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+  const route = `${req.method} ${path}`;
+  const secure = req.headers['x-forwarded-proto'] === 'https';
+
+  if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
+    const { username, password } = await body(req);
+    const account =
+      route === 'POST /api/sign-up'
+        ? await signUp(username, password)
+        : await signIn(username, password);
+    const token = sessionToken(secret, account.id);
+    return json(res, 200, await me(account.id), {
+      'set-cookie': sessionCookieHeader(token, secure),
+    });
+  }
+  if (route === 'POST /api/sign-out') {
+    return json(res, 200, {}, { 'set-cookie': clearedSessionCookieHeader() });
+  }
+
+  const accountId = sessionAccountId(secret, cookie(req, sessionCookie));
+  const player = accountId && (await me(accountId));
+  if (!player) return json(res, 401, { error: 'Not signed in' });
+
+  if (route === 'GET /api/session') return json(res, 200, player);
+  if (route === 'PUT /api/profile') {
+    const displayName = String((await body(req)).displayName ?? '').trim();
+    if (!displayName || displayName.length > 40) {
+      throw new AccountError('A display name is 1 to 40 characters');
+    }
+    await asPlayer(player.id, (db) =>
+      db.query('update public.profiles set display_name = $1 where id = auth.uid()', [displayName]),
+    );
+    return json(res, 200, { ...player, displayName });
+  }
+  json(res, 404, { error: 'Not found' });
+}
+
+// The built web app; any other path is a screen of the single-page app.
+async function web(res: ServerResponse, path: string): Promise<void> {
+  // path starts with '/', so normalize never climbs above webDir.
+  const file = normalize(decodeURIComponent(path));
+  try {
+    const data = await readFile(webDir + file);
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    res.end(data);
+  } catch {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(await readFile(webDir + 'index.html'));
+  }
+}
+
+createServer(async (req, res) => {
+  const path = new URL(req.url ?? '/', 'http://x').pathname;
+  try {
+    if (path.startsWith('/api/')) await api(req, res, path);
+    else await web(res, path);
+  } catch (e) {
+    if (e instanceof AccountError) return json(res, 400, { error: e.message });
+    console.error(e);
+    if (!res.headersSent) json(res, 500, { error: 'Something went wrong' });
+  }
+}).listen(port, () => console.log(`The Accords is running on port ${port}`));
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => pool.end().finally(() => process.exit(0)));
+}

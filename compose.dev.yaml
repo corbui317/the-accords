@@ -1,0 +1,30 @@
+# Development: `docker compose -f compose.yaml -f compose.dev.yaml up --build`.
+# The web app runs on Vite with hot reload at http://localhost:5173 and sends /api to the app
+# server, which restarts when its code changes. The database is published on localhost:5432.
+services:
+  app:
+    build:
+      target: build
+    command: node --watch apps/server/src/main.ts
+    volumes:
+      - ./apps/server:/app/apps/server
+      - ./supabase/migrations:/app/supabase/migrations
+
+  web:
+    build:
+      context: .
+      target: build
+    command: npm run dev -w @accords/web -- --host 0.0.0.0
+    environment:
+      API_URL: http://app:8080
+    ports:
+      - '5173:5173'
+    volumes:
+      - ./apps/web:/app/apps/web
+      - ./packages:/app/packages
+    depends_on:
+      - app
+
+  db:
+    ports:
+      - '127.0.0.1:5432:5432'

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { api } from './api';
+import type { Me } from './api';
 import { GamesList } from './GamesList';
 import { GameScreen } from './GameScreen';
 import { Join } from './Join';
@@ -12,12 +12,12 @@ import { NewGame } from './NewGame';
 import { pendingInviteKey } from './games';
 import { navigate, usePath } from './router';
 
-export function Home({ session }: { session: Session }) {
-  const [name, setName] = useState<string | null>(null);
+export function Home({ me, onChange }: { me: Me; onChange: (me: Me | null) => void }) {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
-  const userId = session.user.id;
+  const name = me.displayName;
+  const userId = me.id;
   const path = usePath();
 
   // An invite link opened while signed out: carry on to it after sign-in.
@@ -29,35 +29,20 @@ export function Home({ session }: { session: Session }) {
     }
   }, []);
 
-  useEffect(() => {
-    supabase
-      .from('profiles')
-      .select('display_name')
-      .eq('id', userId)
-      .single()
-      .then(({ data, error }) => {
-        if (error) setError(error.message);
-        else setName(data.display_name);
-      });
-  }, [userId]);
-
   async function saveName(e: FormEvent) {
     e.preventDefault();
     setError('');
-    const next = draft.trim();
-    const { error } = await supabase
-      .from('profiles')
-      .update({ display_name: next })
-      .eq('id', userId);
-    if (error) setError(error.message);
-    else {
-      setName(next);
+    try {
+      onChange(await api<Me>('PUT', 'profile', { displayName: draft }));
       setEditing(false);
+    } catch (err) {
+      setError((err as Error).message);
     }
   }
 
-  if (name === null) {
-    return <main aria-busy="true">{error ? <p role="alert">{error}</p> : 'Loading…'}</main>;
+  async function signOut() {
+    await api('POST', 'sign-out');
+    onChange(null);
   }
 
   if (name === '' || editing) {
@@ -96,7 +81,7 @@ export function Home({ session }: { session: Session }) {
         </button>
         <Link to="/notifications">Notifications</Link>
         <Link to="/security">Security</Link>
-        <button type="button" onClick={() => supabase.auth.signOut()}>
+        <button type="button" onClick={signOut}>
           Sign out
         </button>
       </header>
