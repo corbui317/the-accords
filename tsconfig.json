@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/test", "supabase/functions/_shared/*.ts", "*.ts"]
+  "include": ["packages/*/src", "packages/*/test", "*.ts"]
 }

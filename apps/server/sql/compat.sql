@@ -1,10 +1,10 @@
--- Stands in for the parts of Supabase that the migrations in supabase/migrations expect, so they
--- apply to plain Postgres. Runs on every start before the migrations, so it must be safe to repeat.
+-- Stands in for the parts of the hosted platform the early migrations (in ../migrations) were
+-- written for, so they apply to plain Postgres. Runs on every start before the migrations, so it must be safe to repeat.
 --
 -- A request made for a signed-in Player runs in a transaction with
 --   set local role authenticated;
 --   select set_config('request.jwt.claims', '{"sub": "<player id>", "role": "authenticated"}', true);
--- so row-level security and auth.uid() work as they did on Supabase (see asPlayer in src/db.ts).
+-- so row-level security and auth.uid() work as the migrations expect (see asPlayer in src/db.ts).
 
 do $$
 declare
@@ -18,7 +18,7 @@ begin
 end;
 $$;
 
--- Supabase's default grants: the API roles may use what the migrations create, and row-level
+-- Default grants: the API roles may use what the migrations create, and row-level
 -- security (plus the migrations' own revokes) decides the rest.
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -42,7 +42,7 @@ $$;
 
 -- What the early migrations still call on a new database: they schedule jobs with pg_cron
 -- (recorded here, never run; 20260118000000_resolve_in_app.sql removes them, and the app server
--- resolves Phases itself) and add tables to Supabase's Realtime publication. The runner skips their
+-- resolves Phases itself) and add tables to a Realtime publication. The runner skips their
 -- `create extension` lines for pg_cron and pg_net.
 create schema if not exists cron;
 create table if not exists cron.job (

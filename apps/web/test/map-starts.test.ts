@@ -4,7 +4,7 @@ import { initialState } from '@accords/engine';
 import { adminSql } from './support';
 
 // The database copies each Map's starting position from the engine. If this fails, the Map or
-// the engine changed: add a migration that replaces the row (see supabase/migrations/*_games.sql).
+// the engine changed: add a migration that replaces the row (see apps/server/migrations/*_games.sql).
 it('the stored starting position of Europe equals the engine initialState', async () => {
   const data = await adminSql<{ nations: string[]; state: unknown }>(
     `select * from public.map_starts where map_id = 'europe'`,

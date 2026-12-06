@@ -2701,7 +2701,7 @@ function checkOrders(map, state, nation, wanted) {
 	};
 }
 
-// scripts/function-entry/rules.ts
+// scripts/rules-entry/rules.ts
 const maps = { europe: europe_default };
 
 export { adjudicate, checkOrders, maps, pendingNations };

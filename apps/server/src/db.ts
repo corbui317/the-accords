@@ -8,14 +8,14 @@ export const pool = new pg.Pool({
     process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres',
 });
 
-const compatSql = new URL('../sql/supabase-compat.sql', import.meta.url);
-const migrationsDir = new URL('../../../supabase/migrations/', import.meta.url);
+const compatSql = new URL('../sql/compat.sql', import.meta.url);
+const migrationsDir = new URL('../migrations/', import.meta.url);
 
-// The early migrations create Supabase's pg_cron and pg_net, which plain Postgres does not have
-// and nothing needs any more (the app server resolves Phases itself).
-const supabaseExtension = /^create extension if not exists (pg_cron|pg_net);$/gm;
+// The early migrations create pg_cron and pg_net, which plain Postgres does not have and nothing
+// needs any more (the app server resolves Phases itself).
+const hostedExtension = /^create extension if not exists (pg_cron|pg_net);$/gm;
 
-// Applies the Supabase stand-ins, then every migration not applied before, in order, each in its
+// Applies the stand-ins in sql/compat.sql, then every migration not applied before, in order, each in its
 // own transaction and recorded in accords_migrations. An advisory lock keeps two starts apart.
 export async function migrate(): Promise<void> {
   const client = await pool.connect();
@@ -34,7 +34,7 @@ export async function migrate(): Promise<void> {
     for (const name of files) {
       if (applied.has(name)) continue;
       const sql = (await readFile(new URL(name, migrationsDir), 'utf8')).replace(
-        supabaseExtension,
+        hostedExtension,
         '',
       );
       await transaction(client, async () => {

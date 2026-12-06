@@ -2,7 +2,7 @@ import type { Order } from '@accords/engine';
 import type { Api } from './api';
 
 // The game service as the browser (and the tests) see it. Every state change is one Postgres
-// function in supabase/migrations, called as the signed-in Player through the app server
+// function in apps/server/migrations, called as the signed-in Player through the app server
 // (apps/server/src/game.ts, which lists the functions and reads a Player may use); this file is
 // the typed doorway. Add one method per function.
 

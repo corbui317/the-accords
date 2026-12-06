@@ -18,11 +18,12 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'], ...channel, launchOptions } },
     { name: 'phone', use: { ...devices['Pixel 7'], ...channel, launchOptions } },
   ],
+  // Uses the server already running on baseURL (CI starts it first), or starts it.
   webServer: {
     command: 'docker compose up --build',
     cwd: '../..',
     url: `${baseURL}/api/session`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     timeout: 300_000,
   },
 });

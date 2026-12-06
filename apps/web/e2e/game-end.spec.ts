@@ -1,13 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { localSupabase } from './support/local-supabase';
-import { testSignIn, uniqueEmail } from './support/sign-in';
-
-async function signedInWithName(page: Page, baseURL: string | undefined, name: string) {
-  await testSignIn(page, uniqueEmail(name.toLowerCase()), baseURL);
-  await page.getByLabel('Display name').fill(name);
-  await page.getByRole('button', { name: 'Save name' }).click();
-}
+import { adminSql } from '../test/support';
+import { signUpNamed } from './support/sign-in';
 
 async function openGameTab(page: Page) {
   const tab = page.getByRole('tab', { name: 'Game' });
@@ -21,8 +15,10 @@ async function openMapTab(page: Page) {
 
 // England (Host) and France in a started pick-Nation Game.
 async function startedGame(browser: Browser, baseURL: string | undefined, name: string) {
+  // Up to two waits for the 15 second refresh: the start, then the end of the Game.
+  test.setTimeout(60_000);
   const host = await (await browser.newContext()).newPage();
-  await signedInWithName(host, baseURL, 'Hostd');
+  await signUpNamed(host, 'Hostd');
   await host.getByRole('link', { name: 'Create a Game' }).click();
   await host.getByLabel('Game name').fill(name);
   await host.getByLabel('Nations').selectOption('pick');
@@ -32,24 +28,16 @@ async function startedGame(browser: Browser, baseURL: string | undefined, name: 
   const link = await host.getByLabel('Invite link').inputValue();
   const friend = await (await browser.newContext()).newPage();
   await friend.goto(new URL(new URL(link).pathname, baseURL).toString());
-  await signedInWithName(friend, baseURL, 'Friendd');
+  await signUpNamed(friend, 'Friendd');
   await friend.getByRole('button', { name: 'Join Game' }).click();
   await friend.getByRole('button', { name: 'Claim France' }).click();
   await host.getByRole('button', { name: 'Start Game' }).click();
-  for (const page of [host, friend]) await expect(page.getByTestId('board')).toBeVisible();
+  // The friend's lobby picks up the start with its 15 second refresh.
+  for (const page of [host, friend]) {
+    await expect(page.getByTestId('board')).toBeVisible({ timeout: 20_000 });
+  }
   return { host, friend, gameId: new URL(host.url()).pathname.split('/').pop() as string };
 }
-
-const service = () => {
-  const { url, secretKey } = localSupabase();
-  return {
-    url,
-    headers: {
-      apikey: secretKey,
-      'Content-Type': 'application/json',
-    },
-  };
-};
 
 test('a Solo Victory ends the Game and both Players see the winner and the final Map', async ({
   browser,
@@ -57,14 +45,13 @@ test('a Solo Victory ends the Game and both Players see the winner and the final
 }) => {
   const { host, friend, gameId } = await startedGame(browser, baseURL, `Solo ${Date.now()}`);
   // England holds 18 Supply Centers going into Autumn: resolving the Phase wins outright.
-  const { url, headers } = service();
-  const got = await fetch(`${url}/rest/v1/phases?game_id=eq.${gameId}&select=id,state_before`, {
-    headers,
-  });
-  const [phase] = (await got.json()) as {
+  type Phase = {
     id: string;
     state_before: { supplyCenters: Record<string, string>; units: { nation: string }[] };
-  }[];
+  };
+  const [phase] = await adminSql<Phase>(
+    `select id, state_before from public.phases where game_id = '${gameId}'`,
+  );
   const centers = Object.keys(phase!.state_before.supplyCenters);
   const state = {
     ...phase!.state_before,
@@ -74,12 +61,10 @@ test('a Solo Victory ends the Game and both Players see the winner and the final
       centers.map((c, i) => [c, i < 18 ? 'england' : phase!.state_before.supplyCenters[c]]),
     ),
   };
-  const patch = await fetch(`${url}/rest/v1/phases?id=eq.${phase!.id}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ season: 'autumn', state_before: state }),
-  });
-  expect(patch.ok).toBe(true);
+  await adminSql(
+    `update public.phases set season = 'autumn', state_before = '${JSON.stringify(state)}'::jsonb
+     where id = '${phase!.id}'`,
+  );
   await host.reload();
   await expect(host.getByTestId('board')).toBeVisible();
   await openGameTab(host);

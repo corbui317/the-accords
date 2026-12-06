@@ -5,6 +5,5 @@
     "jsx": "react-jsx",
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "e2e", "test", "*.ts"],
-  "exclude": ["test/legacy-supabase.ts", "test/scheduler-key.test.ts"]
+  "include": ["src", "e2e", "test", "*.ts"]
 }

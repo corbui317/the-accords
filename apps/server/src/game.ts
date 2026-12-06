@@ -1,8 +1,8 @@
 import { asPlayer, pool } from './db.ts';
 
-// The game API. Every Player action is one Postgres function from supabase/migrations, called as
-// the signed-in Player (asPlayer), so row-level security and the functions' own checks decide what
-// is allowed, as they did on Supabase.
+// The game API. Every Player action is one Postgres function from apps/server/migrations, called
+// as the signed-in Player (asPlayer), so row-level security and the functions' own checks decide
+// what is allowed.
 
 export class GameError extends Error {
   status: number;
@@ -83,7 +83,7 @@ export async function read(playerId: string, name: string, param?: string): Prom
 }
 
 // The rules engine, the Maps and the Order checks, bundled into plain JavaScript by
-// `npm run build:functions` (Node cannot load the TypeScript workspace packages directly).
+// `npm run build:rules` (Node cannot load the TypeScript workspace packages directly).
 type Checked = { ok: true; orders: unknown[] } | { ok: false; error: string };
 type Rules = {
   maps: Record<string, unknown>;
@@ -95,7 +95,7 @@ type Rules = {
   ) => { results: unknown; nextState: unknown };
   pendingNations: (map: unknown, state: unknown) => string[];
 };
-const rulesFile = new URL('../../../supabase/functions/_shared/rules.js', import.meta.url).href;
+const rulesFile = new URL('../rules.js', import.meta.url).href;
 export const rules = (await import(rulesFile)) as Rules;
 
 const uuid = /^[0-9a-f-]{36}$/i;

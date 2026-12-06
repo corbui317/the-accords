@@ -74,8 +74,8 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
   return game.invite_code;
 }
 
-// Runs SQL as the database owner (what Supabase's secret key used to do) and returns the rows of
-// a query. Test values are uuids and literals we made, so interpolating them is fine.
+// Runs SQL as the database owner and returns the rows of a query. Test values are uuids and
+// literals we made, so interpolating them is fine.
 export async function adminSql<T = Record<string, unknown>>(query: string): Promise<T[]> {
   const select = /^\s*(select|with)\b/i.test(query);
   const { stdout } = await run(

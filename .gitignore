@@ -2,7 +2,8 @@ node_modules
 dist
 coverage
 *.log
-.env.local
-.env*.local
+.env
+.env.*
+!.env.example
 test-results
 playwright-report

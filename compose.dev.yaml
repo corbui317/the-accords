@@ -10,7 +10,6 @@ services:
     command: node --watch apps/server/src/main.ts
     volumes:
       - ./apps/server:/app/apps/server
-      - ./supabase/migrations:/app/supabase/migrations
 
   web:
     build:

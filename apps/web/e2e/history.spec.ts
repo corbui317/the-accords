@@ -1,13 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { tapProvince } from './support/tap';
-import { testSignIn, uniqueEmail } from './support/sign-in';
-
-async function signedInWithName(page: Page, baseURL: string | undefined, name: string) {
-  await testSignIn(page, uniqueEmail(name.toLowerCase()), baseURL);
-  await page.getByLabel('Display name').fill(name);
-  await page.getByRole('button', { name: 'Save name' }).click();
-}
+import { signUpNamed } from './support/sign-in';
 
 async function openTab(page: Page, name: 'Map' | 'Game') {
   const tab = page.getByRole('tab', { name });
@@ -18,8 +12,10 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
   browser,
   baseURL,
 }) => {
+  // Two waits for the 15 second refresh: the start, then the new Phase.
+  test.setTimeout(60_000);
   const hostPage = await (await browser.newContext()).newPage();
-  await signedInWithName(hostPage, baseURL, 'Hosth');
+  await signUpNamed(hostPage, 'Hosth');
   await hostPage.getByRole('link', { name: 'Create a Game' }).click();
   await hostPage.getByLabel('Game name').fill('History night');
   await hostPage.getByLabel('Nations').selectOption('pick');
@@ -30,7 +26,7 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
 
   const friendPage = await (await browser.newContext()).newPage();
   await friendPage.goto(new URL(new URL(link).pathname, baseURL).toString());
-  await signedInWithName(friendPage, baseURL, 'Friendh');
+  await signUpNamed(friendPage, 'Friendh');
   await friendPage.getByRole('button', { name: 'Join Game' }).click();
   await friendPage.getByRole('button', { name: 'Claim France' }).click();
   await hostPage.getByRole('button', { name: 'Start Game' }).click();
@@ -41,7 +37,7 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
 
   // England moves the Army from Liverpool to Yorkshire; France sends nothing.
   const saved = hostPage.waitForResponse(
-    (r) => r.url().includes('/functions/v1/save-orders') && r.request().method() === 'POST',
+    (r) => r.url().includes('/api/orders') && r.request().method() === 'POST',
   );
   await tapProvince(hostPage, 'lvp');
   await hostPage.getByRole('button', { name: 'Move', exact: true }).click();
@@ -49,8 +45,9 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
   await saved;
   await openTab(hostPage, 'Game');
   await hostPage.getByRole('button', { name: 'Submit Orders' }).click();
-  // The Game screen replaces the lobby when the Host starts; wait for it before using tabs.
-  await expect(friendPage.getByTestId('board')).toBeVisible();
+  // The Game screen replaces the lobby when the Host starts (the friend's with its 15 second
+  // refresh); wait for it before using tabs.
+  await expect(friendPage.getByTestId('board')).toBeVisible({ timeout: 20_000 });
   await openTab(friendPage, 'Game');
   await friendPage.getByRole('button', { name: 'Submit Orders' }).click();
 

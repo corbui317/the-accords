@@ -2,17 +2,15 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { MapData } from '@accords/engine';
-import { testSignIn, uniqueEmail } from './support/sign-in';
+import { signUpNamed } from './support/sign-in';
 
 const europe = JSON.parse(
   readFileSync(new URL('../../../packages/maps/data/europe.json', import.meta.url), 'utf8'),
 ) as MapData;
 
 // A Host alone at the table starts a Game; the other Nations go into Civil Disorder.
-async function startedGame(page: Page, baseURL: string | undefined) {
-  await testSignIn(page, uniqueEmail('board'), baseURL);
-  await page.getByLabel('Display name').fill('Mapper');
-  await page.getByRole('button', { name: 'Save name' }).click();
+async function startedGame(page: Page) {
+  await signUpNamed(page, 'Mapper');
   await page.getByRole('link', { name: 'Create a Game' }).click();
   await page.getByLabel('Game name').fill('Board check');
   await page.getByRole('button', { name: 'Create Game' }).click();
@@ -22,9 +20,8 @@ async function startedGame(page: Page, baseURL: string | undefined) {
 
 test('the Game screen draws the starting position with Nation colours from the Map data', async ({
   page,
-  baseURL,
 }, info) => {
-  await startedGame(page, baseURL);
+  await startedGame(page);
   const board = page.getByTestId('board');
 
   // One shape per Province.
@@ -79,10 +76,9 @@ test('the Game screen draws the starting position with Nation colours from the M
 
 test('on a phone the Game tab shows the Nations with their centers and Units', async ({
   page,
-  baseURL,
 }, info) => {
   test.skip(info.project.name !== 'phone', 'phone only');
-  await startedGame(page, baseURL);
+  await startedGame(page);
   await page.getByRole('tab', { name: 'Game' }).click();
   await expect(page.getByRole('list', { name: 'Seats' })).toBeVisible();
   // Nations are dealt at random: check the Host's own Seat and the six in Civil Disorder.
@@ -93,8 +89,8 @@ test('on a phone the Game tab shows the Nations with their centers and Units', a
   await expect(page.getByTestId('board')).toBeVisible();
 });
 
-test('zoom buttons resize the Map', async ({ page, baseURL }) => {
-  await startedGame(page, baseURL);
+test('zoom buttons resize the Map', async ({ page }) => {
+  await startedGame(page);
   const board = page.getByTestId('board');
   const before = (await board.boundingBox())?.width ?? 0;
   await page.getByRole('button', { name: 'Zoom in' }).click();

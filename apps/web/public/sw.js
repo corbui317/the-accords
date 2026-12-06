@@ -3,7 +3,7 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-// The server sends { title, body, url, tag } (supabase/functions/send-notifications).
+// The server sends { title, body, url, tag } (apps/server/src/notify.ts).
 self.addEventListener('push', (event) => {
   event.waitUntil(showPush(event.data));
 });
