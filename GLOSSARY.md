@@ -36,6 +36,10 @@ _Avoid_: Abandoned, idle
 The **Player** who creates a **Game**, invites the others, marks **Computer** **Seats** and sets the **Deadlines**.
 _Avoid_: Admin, owner, creator
 
+**Operator**:
+The person who runs an Accords server for their friends and can reset any **Player**'s password. There is one at a time. Often a **Player** too, but a separate role from the **Host** of any **Game**.
+_Avoid_: Admin, hoster, server owner
+
 ## Board
 
 **Map**:
