@@ -61,3 +61,12 @@ test('a wrong password is refused, and there is no email sign-in', async ({ page
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
 });
+
+test('with no JOIN_CODE or Google set, neither appears', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(page.getByLabel('Username')).toBeVisible();
+  await expect(page.getByLabel('Join code')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Sign in with Google' })).toHaveCount(0);
+});

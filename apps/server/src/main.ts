@@ -8,19 +8,25 @@ import {
   addTwoFactor,
   choosePassword,
   clearedSessionCookieHeader,
+  googleAccount,
+  JoinCodeError,
   removeTwoFactor,
   resetPassword,
   sessionAccount,
   sessionCookie,
   sessionCookieHeader,
   sessionToken,
+  seal,
   signIn,
+  signInWithCode,
   signUp,
+  unseal,
 } from './accounts.ts';
 import pg from 'pg';
 import { startBackground } from './background.ts';
 import { asPlayer, migrate, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
+import { googleClaims, googleOn, googleStart } from './google.ts';
 import { vapidKeys } from './notify.ts';
 import { newTotpSecret, totpUri } from './totp.ts';
 
@@ -92,20 +98,84 @@ function json(res: ServerResponse, status: number, data: unknown, headers = {}):
   res.end(JSON.stringify(data));
 }
 
+function redirect(res: ServerResponse, location: string, cookies: string[]): void {
+  res.writeHead(302, { location, 'set-cookie': cookies });
+  res.end();
+}
+
+// Google sign-in keeps its state (and, for a Player with two-factor on, who is half signed in) in
+// a short-lived signed cookie.
+type GoogleState = { state?: string; verifier?: string; joinCode?: string; pending?: string };
+const googleCookie = 'accords_google';
+function googleCookieHeader(value: string, secure: boolean): string {
+  return `${googleCookie}=${value}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`;
+}
+const clearedGoogleCookie = `${googleCookie}=; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=0`;
+
+// What the Operator registers in Google Cloud: https://<domain>/api/google/callback.
+function googleRedirectUri(req: IncomingMessage, secure: boolean): string {
+  return `${secure ? 'https' : 'http'}://${req.headers.host}/api/google/callback`;
+}
+
+async function googleCallback(req: IncomingMessage, res: ServerResponse, secure: boolean) {
+  const params = new URL(req.url ?? '', 'http://x').searchParams;
+  const saved = unseal<GoogleState>(secret, cookie(req, googleCookie));
+  const code = params.get('code');
+  try {
+    if (!saved?.state || !saved.verifier || params.get('state') !== saved.state || !code) {
+      throw new AccountError('Google sign-in failed');
+    }
+    const claims = await googleClaims(code, saved.verifier, googleRedirectUri(req, secure));
+    const account = await googleAccount(claims.sub, claims.email, saved.joinCode);
+    if (account.codeNeeded) {
+      const pending = seal(secret, { pending: account.id }, 600);
+      return redirect(res, '/?google=code', [googleCookieHeader(pending, secure)]);
+    }
+    const token = sessionToken(secret, account);
+    redirect(res, '/', [sessionCookieHeader(token, secure), clearedGoogleCookie]);
+  } catch (e) {
+    if (!(e instanceof AccountError)) throw e;
+    const reason = e instanceof JoinCodeError ? 'join-code' : 'failed';
+    redirect(res, `/?google=${reason}`, [clearedGoogleCookie]);
+  }
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
   const route = `${req.method} ${path}`;
   const secure = req.headers['x-forwarded-proto'] === 'https';
 
+  // What the sign-in screen offers: a join code field, a Google button.
+  if (route === 'GET /api/config') {
+    return json(res, 200, { joinCode: Boolean(process.env.JOIN_CODE), google: googleOn });
+  }
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
-    const { username, password, code } = await body(req);
+    const { username, password, code, joinCode } = await body(req);
     const account =
       route === 'POST /api/sign-up'
-        ? await signUp(username, password)
+        ? await signUp(username, password, joinCode)
         : await signIn(username, password, code);
     if (account === 'code needed') return json(res, 200, { codeNeeded: true });
     const token = sessionToken(secret, account);
     return json(res, 200, await me(account.id), {
       'set-cookie': sessionCookieHeader(token, secure),
+    });
+  }
+  if (googleOn && route === 'GET /api/google/start') {
+    const joinCode = new URL(req.url ?? '', 'http://x').searchParams.get('joinCode') ?? '';
+    const { url, state, verifier } = googleStart(googleRedirectUri(req, secure));
+    const saved = seal(secret, { state, verifier, joinCode }, 600);
+    return redirect(res, url, [googleCookieHeader(saved, secure)]);
+  }
+  if (googleOn && route === 'GET /api/google/callback') return googleCallback(req, res, secure);
+  if (googleOn && route === 'POST /api/google/code') {
+    const pending = unseal<GoogleState>(secret, cookie(req, googleCookie))?.pending;
+    if (!pending) throw new AccountError('Start again: sign in with Google');
+    const account = await signInWithCode(pending, (await body(req)).code);
+    return json(res, 200, await me(account.id), {
+      'set-cookie': [
+        sessionCookieHeader(sessionToken(secret, account), secure),
+        clearedGoogleCookie,
+      ],
     });
   }
   if (route === 'POST /api/sign-out') {

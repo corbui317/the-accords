@@ -1,15 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import type { Me } from './api';
 
+// What the server has switched on (JOIN_CODE, Google sign-in).
+type Config = { joinCode: boolean; google: boolean };
+
+// Where a Google sign-in comes back with ?google=…: a code is needed, or it was refused.
+const googleReturn = new URLSearchParams(window.location.search).get('google');
+const googleErrors: Record<string, string> = {
+  'join-code': 'New accounts need the join code from the Operator. Enter it, then sign in again.',
+  failed: 'Google sign-in did not work. Try again.',
+};
+
 export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
-  const [creating, setCreating] = useState(false);
+  const [config, setConfig] = useState<Config>({ joinCode: false, google: false });
+  const [creating, setCreating] = useState(googleReturn === 'join-code');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [joinCode, setJoinCode] = useState('');
   // Set once the server says this Player has two-factor on.
-  const [code, setCode] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  const [code, setCode] = useState<string | null>(googleReturn === 'code' ? '' : null);
+  const [error, setError] = useState(googleErrors[googleReturn ?? ''] ?? '');
+
+  useEffect(() => {
+    api<Config>('GET', 'config')
+      .then(setConfig)
+      .catch(() => {});
+    if (googleReturn) window.history.replaceState(null, '', '/');
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -17,8 +36,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     try {
       const answer = await api<Me | { codeNeeded: true }>(
         'POST',
-        creating ? 'sign-up' : 'sign-in',
-        { username, password, ...(code === null ? {} : { code }) },
+        googleReturn === 'code' ? 'google/code' : creating ? 'sign-up' : 'sign-in',
+        {
+          username,
+          password,
+          ...(creating && config.joinCode ? { joinCode } : {}),
+          ...(code === null ? {} : { code }),
+        },
       );
       if ('codeNeeded' in answer) setCode('');
       else onSignedIn(answer);
@@ -79,8 +103,23 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        {creating && config.joinCode && (
+          <label>
+            Join code
+            <input required value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
+          </label>
+        )}
         <button type="submit">{creating ? 'Create account' : 'Sign in'}</button>
       </form>
+      {config.google && (
+        <p>
+          <a
+            href={`/api/google/start${joinCode ? `?joinCode=${encodeURIComponent(joinCode)}` : ''}`}
+          >
+            Sign in with Google
+          </a>
+        </p>
+      )}
       {creating && <p>Your username can't be changed later. Your display name can.</p>}
       <button
         type="button"

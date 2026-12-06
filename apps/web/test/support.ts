@@ -22,9 +22,9 @@ export type TestPlayer = {
 export const password = 'test-password-1234';
 
 // The API with a given session cookie, or none (a signed-out visitor).
-export function apiClient(cookie?: string): Api {
+export function apiClient(cookie?: string, base = baseUrl): Api {
   return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const res = await fetch(`${baseUrl}/api/${path}`, {
+    const res = await fetch(`${base}/api/${path}`, {
       method,
       headers: {
         ...(cookie ? { cookie } : {}),
