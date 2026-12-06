@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url';
 import {
   AccountError,
   addTwoFactor,
+  choosePassword,
   clearedSessionCookieHeader,
   removeTwoFactor,
-  sessionAccountId,
+  resetPassword,
+  sessionAccount,
   sessionCookie,
   sessionCookieHeader,
   sessionToken,
@@ -39,15 +41,24 @@ const secret = await serverSecret('session');
 const { publicKey: pushKey } = await vapidKeys();
 startBackground();
 
-type Me = { id: string; username: string; displayName: string; twoFactor: boolean };
+type Me = {
+  id: string;
+  username: string;
+  displayName: string;
+  twoFactor: boolean;
+  operator: boolean;
+  mustChangePassword: boolean;
+};
 
-async function me(accountId: string): Promise<Me | null> {
+// A Player's account. Given a session's version, only if no password reset has ended the session.
+async function me(accountId: string, sessionVersion?: number): Promise<Me | null> {
   const { rows } = await pool.query<Me>(
     `select a.id, a.username, p.display_name as "displayName",
-       a.totp_secret is not null as "twoFactor"
+       a.totp_secret is not null as "twoFactor", a.is_operator as "operator",
+       a.must_change_password as "mustChangePassword"
      from public.accounts a join public.profiles p on p.id = a.id
-     where a.id = $1`,
-    [accountId],
+     where a.id = $1 and ($2::integer is null or a.session_version = $2)`,
+    [accountId, sessionVersion ?? null],
   );
   return rows[0] ?? null;
 }
@@ -92,7 +103,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         ? await signUp(username, password)
         : await signIn(username, password, code);
     if (account === 'code needed') return json(res, 200, { codeNeeded: true });
-    const token = sessionToken(secret, account.id);
+    const token = sessionToken(secret, account);
     return json(res, 200, await me(account.id), {
       'set-cookie': sessionCookieHeader(token, secure),
     });
@@ -103,11 +114,31 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   // The public half of the Web Push key pair, which the browser subscribes with.
   if (route === 'GET /api/push-key') return json(res, 200, { publicKey: pushKey });
 
-  const accountId = sessionAccountId(secret, cookie(req, sessionCookie));
-  const player = accountId && (await me(accountId));
+  const session = sessionAccount(secret, cookie(req, sessionCookie));
+  const player = session && (await me(session.id, session.version));
   if (!player) return json(res, 401, { error: 'Not signed in' });
 
   if (route === 'GET /api/session') return json(res, 200, player);
+  // After a password reset, choosing a new password comes before anything else.
+  if (route === 'POST /api/password') {
+    await choosePassword(player.id, (await body(req)).password);
+    return json(res, 200, { ...player, mustChangePassword: false });
+  }
+  if (player.mustChangePassword) return json(res, 403, { error: 'Choose a new password first' });
+
+  if (path.startsWith('/api/operator/')) {
+    if (!player.operator) return json(res, 403, { error: 'Only the Operator can do that' });
+    if (route === 'GET /api/operator/players') {
+      const { rows } = await pool.query(
+        `select a.username, p.display_name as "displayName"
+         from public.accounts a join public.profiles p on p.id = a.id order by a.username`,
+      );
+      return json(res, 200, rows);
+    }
+    if (route === 'POST /api/operator/reset-password') {
+      return json(res, 200, { password: await resetPassword((await body(req)).username) });
+    }
+  }
   if (route === 'PUT /api/profile') {
     const displayName = String((await body(req)).displayName ?? '').trim();
     if (!displayName || displayName.length > 40) {

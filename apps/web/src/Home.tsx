@@ -8,6 +8,7 @@ import { Join } from './Join';
 import { Link } from './Link';
 import { Notifications } from './Notifications';
 import { NewGame } from './NewGame';
+import { Operator } from './Operator';
 import { Security } from './Security';
 import { pendingInviteKey } from './games';
 import { navigate, usePath } from './router';
@@ -81,11 +82,18 @@ export function Home({ me, onChange }: { me: Me; onChange: (me: Me | null) => vo
         </button>
         <Link to="/notifications">Notifications</Link>
         <Link to="/security">Security</Link>
+        {me.operator && <Link to="/operator">Operator</Link>}
         <button type="button" onClick={signOut}>
           Sign out
         </button>
       </header>
-      {path === '/security' ? <Security me={me} onChange={onChange} /> : route(path, userId)}
+      {path === '/security' ? (
+        <Security me={me} onChange={onChange} />
+      ) : path === '/operator' && me.operator ? (
+        <Operator />
+      ) : (
+        route(path, userId)
+      )}
       {error && <p role="alert">{error}</p>}
     </main>
   );

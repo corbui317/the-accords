@@ -7,7 +7,7 @@ const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number)
 
 export class AccountError extends Error {}
 
-export type Account = { id: string; username: string };
+export type Account = { id: string; username: string; sessionVersion: number };
 
 // Usernames are stored lower case, so "Ada" and "ada" are the same account.
 function normalUsername(username: unknown): string {
@@ -43,6 +43,8 @@ export async function signUp(username: unknown, password: unknown): Promise<Acco
   const client = await pool.connect();
   try {
     return await transaction(client, async () => {
+      // One sign-up at a time, so exactly one first account becomes the Operator.
+      await client.query('select pg_advisory_xact_lock(4344)');
       const taken = await client.query('select 1 from public.accounts where username = $1', [name]);
       if (taken.rowCount) throw new AccountError('That username is taken');
       const { rows } = await client.query<{ id: string }>(
@@ -50,10 +52,11 @@ export async function signUp(username: unknown, password: unknown): Promise<Acco
       );
       const id = rows[0]!.id;
       await client.query(
-        'insert into public.accounts (id, username, password_hash) values ($1, $2, $3)',
+        `insert into public.accounts (id, username, password_hash, is_operator)
+         values ($1, $2, $3, not exists (select 1 from public.accounts where is_operator))`,
         [id, name, hash],
       );
-      return { id, username: name };
+      return { id, username: name, sessionVersion: 0 };
     });
   } catch (e) {
     // Two sign-ups racing for one name: the unique constraint decides.
@@ -78,7 +81,11 @@ export async function signIn(
     id: string;
     password_hash: string;
     totp_secret: string | null;
-  }>('select id, password_hash, totp_secret from public.accounts where username = $1', [name]);
+    session_version: number;
+  }>(
+    'select id, password_hash, totp_secret, session_version from public.accounts where username = $1',
+    [name],
+  );
   const row = rows[0];
   if (
     !row ||
@@ -91,7 +98,7 @@ export async function signIn(
     if (code === undefined || code === '') return 'code needed';
     await useCode(row.id, row.totp_secret, code);
   }
-  return { id: row.id, username: name };
+  return { id: row.id, username: name, sessionVersion: row.session_version };
 }
 
 // Wrong codes in a row per account; after five, codes are refused for five minutes, so a code
@@ -140,28 +147,89 @@ export async function removeTwoFactor(accountId: string) {
   );
 }
 
-// The session cookie: the account id and when it was issued, signed with the server's secret.
+// Sets a temporary password, clears two-factor, ends the Player's sessions and makes them choose
+// a new password at their next sign-in. Returns the temporary password, to be shown once.
+export async function resetPassword(username: unknown): Promise<string> {
+  const temporary = randomBytes(9).toString('base64url');
+  const { rowCount } = await pool.query(
+    `update public.accounts set password_hash = $2, totp_secret = null, totp_last_step = null,
+       must_change_password = true, session_version = session_version + 1
+     where username = $1`,
+    [String(username ?? '').toLowerCase(), await hashPassword(temporary)],
+  );
+  if (!rowCount) throw new AccountError('No Player has that username');
+  return temporary;
+}
+
+// Hands the Operator role to an account, taking it from the one that has it.
+export async function makeOperator(username: unknown): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await transaction(client, async () => {
+      const name = String(username ?? '').toLowerCase();
+      if (
+        !(await client.query('select 1 from public.accounts where username = $1', [name])).rowCount
+      ) {
+        throw new AccountError('No Player has that username');
+      }
+      await client.query('update public.accounts set is_operator = false where is_operator');
+      await client.query('update public.accounts set is_operator = true where username = $1', [
+        name,
+      ]);
+    });
+  } finally {
+    client.release();
+  }
+}
+
+// The new password a Player must choose after a reset (only then: there is no other way to change
+// a password with just a session).
+export async function choosePassword(accountId: string, password: unknown): Promise<void> {
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new AccountError('A password is at least 8 characters');
+  }
+  const { rows } = await pool.query<{ password_hash: string; must_change_password: boolean }>(
+    'select password_hash, must_change_password from public.accounts where id = $1',
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row?.must_change_password) throw new AccountError('Your password does not need changing');
+  if (await passwordMatches(password, row.password_hash)) {
+    throw new AccountError('Choose a password other than the temporary one');
+  }
+  await pool.query(
+    'update public.accounts set password_hash = $2, must_change_password = false where id = $1',
+    [accountId, await hashPassword(password)],
+  );
+}
+
+// The session cookie: the account id, its session version and when it was issued, signed with the
+// server's secret. A password reset bumps the version, which ends every earlier session.
 export const sessionCookie = 'accords_session';
 const sessionDays = 365;
 
-export function sessionToken(secret: string, accountId: string): string {
-  const body = Buffer.from(JSON.stringify({ sub: accountId, iat: Date.now() })).toString(
-    'base64url',
-  );
+export function sessionToken(secret: string, account: Account): string {
+  const body = Buffer.from(
+    JSON.stringify({ sub: account.id, v: account.sessionVersion, iat: Date.now() }),
+  ).toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
 
-export function sessionAccountId(secret: string, token: string | undefined): string | null {
+export function sessionAccount(
+  secret: string,
+  token: string | undefined,
+): { id: string; version: number } | null {
   const [body, mac] = (token ?? '').split('.');
   if (!body || !mac) return null;
   const expected = Buffer.from(sign(secret, body));
   const given = Buffer.from(mac);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  const { sub, iat } = JSON.parse(Buffer.from(body, 'base64url').toString()) as {
+  const { sub, v, iat } = JSON.parse(Buffer.from(body, 'base64url').toString()) as {
     sub: string;
+    v?: number;
     iat: number;
   };
-  return Date.now() - iat < sessionDays * 86_400_000 ? sub : null;
+  return Date.now() - iat < sessionDays * 86_400_000 ? { id: sub, version: v ?? 0 } : null;
 }
 
 export function sessionCookieHeader(token: string, secure: boolean): string {

@@ -95,3 +95,41 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     </main>
   );
 }
+
+// After the Operator reset their password, a Player chooses a new one before anything else.
+export function ChoosePassword({ onChosen }: { onChosen: (me: Me) => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    try {
+      onChosen(await api<Me>('POST', 'password', { password }));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  return (
+    <main>
+      <h1>Choose a new password</h1>
+      <p>Your password was reset. Choose a new one to carry on.</p>
+      <form onSubmit={submit}>
+        <label>
+          New password
+          <input
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button type="submit">Save password</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+    </main>
+  );
+}

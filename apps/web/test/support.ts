@@ -107,6 +107,14 @@ async function inApp<T>(script: string, ...args: string[]): Promise<T> {
   return JSON.parse(stdout) as T;
 }
 
+// Runs the Operator's `accords` command in the app container and returns what it printed.
+export async function accords(...args: string[]): Promise<string> {
+  const { stdout } = await run('docker', ['compose', 'exec', '-T', 'app', 'accords', ...args], {
+    cwd: root,
+  });
+  return stdout;
+}
+
 // Resolves what is ready now, as the server's minute timer does.
 export async function resolveNow(phaseId?: string) {
   return inApp<{ phase_id: string; resolved: boolean; reason?: string }[]>(
