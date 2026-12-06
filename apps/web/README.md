@@ -11,7 +11,7 @@ docker compose up --build                                       # the app as Ope
 docker compose -f compose.yaml -f compose.dev.yaml up --build   # development: Vite with hot reload on http://localhost:5173
 ```
 
-The app server (`apps/server`) applies `supabase/migrations` on start (each once, recorded in `accords_migrations`), makes its session secret on first start, serves `apps/web/dist` and the JSON API under `/api/`. The dev override also restarts the server when `apps/server` changes and publishes the database on `127.0.0.1:5432`. Game screens still talk to Supabase until ticket #44 moves them to the server.
+The app server (`apps/server`) applies `supabase/migrations` on start (each once, recorded in `accords_migrations`), makes its session secret on first start, serves `apps/web/dist` and the JSON API under `/api/`. The dev override also restarts the server when `apps/server` changes and publishes the database on `127.0.0.1:5432`. The game service talks to the server's game API (see The game service); Phase resolution, push and two-factor still use Supabase until tickets #45, #46 and #47.
 
 ## Commands (run from the repo root)
 
@@ -22,8 +22,8 @@ The app server (`apps/server`) applies `supabase/migrations` on start (each once
 | `npm run db:stop`                                                       | Stop local Supabase (only one project can run at a time)        |
 | `npm run dev -w @accords/web`                                           | Vite dev server on port 5173                                    |
 | `npm run build -w @accords/web`                                         | Typecheck and build to `apps/web/dist`                          |
-| `npm run build:functions`                                               | Rebuild the engine bundle the Edge Functions import (commit it) |
-| `npm run test:db`                                                       | Game service scenario and RLS tests against local Supabase      |
+| `npm run build:functions`                                               | Rebuild the engine bundle the server imports (commit it)        |
+| `npm run test:db`                                                       | Game service scenario and RLS tests against `docker compose up` |
 | `npm run test:e2e`                                                      | Playwright end-to-end tests (desktop and phone viewports)       |
 | `npm run typecheck && npm run lint && npm run format:check && npm test` | The other checks CI runs                                        |
 
@@ -53,20 +53,23 @@ The secret key is used only by tests (the CLI's `SECRET_KEY` from `supabase stat
 - Username and password (ADR 0010): `POST /api/sign-up` and `POST /api/sign-in` take `{ username, password }` and set an HTTP-only session cookie signed with the server's secret; `POST /api/sign-out` clears it; `GET /api/session` returns `{ id, username, displayName }` or 401. Usernames are 3 to 20 lower-case letters, digits or underscores, unique and fixed (`public.accounts`); passwords are hashed with scrypt.
 - Display name: stored in `profiles.display_name` (`PUT /api/profile`); a new Player is asked for one after sign-up.
 - E2E helpers: `signUp(page, uniqueUsername('label'))` in `e2e/support/sign-in.ts`.
-- The Supabase notes below (two-factor, `testSignIn`) describe the code the later tickets replace.
+- E2E helper for a named Player: `signUpNamed(page, 'Ada')` (on an open invite page it signs up there).
+- The Supabase notes below (two-factor, `testSignIn`) describe the code the later tickets replace. The two-factor screens (`SecondFactor.tsx`, the Security link) were removed with Supabase from the browser; ticket #47 adds two-factor back on the server. Migration `20260117000000_membership_without_second_factor.sql` takes the second-factor check out of `is_game_member`.
 - Two-factor (TOTP): `SecondFactorGate` (src/SecondFactor.tsx) wraps the app. It asks the server `session_ok()`; an email-link session without a second factor is shown the enrol screen (QR code + secret) or, when it already has a verified factor, the code screen. Google (OAuth) sessions and sessions at aal2 pass. `/security` (Security link) removes and re-enrols the authenticator app.
 - Server rule (migration `20260108000000_second_factor.sql`): `second_factor_ok()` is true for aal2, an `oauth` sign-in, or a `password` sign-in only when `service_config.allow_password_sessions = 'true'` (local seed only; never set in production). PostgREST runs `require_second_factor` (pre-request hook) before every request from a signed-in Player, so every RPC and table read is refused (HTTP 403, "second factor") without it; `is_game_member` also checks it (covers Realtime); the `save-orders` Edge Function calls `session_ok()` with the Player's token. New Edge Functions that act for a Player must do the same.
-- Tests: `test/support.ts` has `emailLinkPlayer`/`emailLinkClient` (real email-link session), `sessionToken(userId, ['oauth'])` (token signed with the local JWT secret to fake another sign-in method) and `e2e/support/totp.ts` (`freshTotpCode(secret)`). `testSignIn` in e2e now injects a password session (Google-equivalent locally); use `second-factor.spec.ts`'s email flow for real email-link tests.
+- Tests: `test/legacy-supabase.ts` has `emailLinkPlayer`/`emailLinkClient` (real email-link session), `sessionToken(userId, ['oauth'])` (token signed with the local JWT secret to fake another sign-in method) and `e2e/support/totp.ts` (`freshTotpCode(secret)`). `testSignIn` in e2e now injects a password session (Google-equivalent locally); use `second-factor.spec.ts`'s email flow for real email-link tests.
 
 ## The game service
 
-Every change to a Game goes through one Postgres function in `supabase/migrations`, called from the browser as an RPC. This is the pattern for every later ticket (Orders, resolution, Host tools, Draw votes):
+Every change to a Game goes through one Postgres function in `supabase/migrations`, called through the app server as the signed-in Player. This is the pattern for every later ticket (Orders, resolution, Host tools, Draw votes):
+
+- The server's game API (`apps/server/src/game.ts`): `POST /api/rpc/<function>` with named arguments (`{ "p_game": ... }`) calls one of a whitelisted set of functions; `GET /api/read/<name>?id=<id>` runs one of a whitelisted set of reads (Games, Seats, members, Phases, Orders, Draw votes, push subscriptions, profiles); `POST /api/orders` saves Orders. Each runs in a transaction as role `authenticated` with the Player's id in `request.jwt.claims` (`asPlayer` in `src/db.ts`), so `auth.uid()`, row-level security and the functions' own checks decide, as they did on Supabase. Database refusals come back as HTTP 400 with the function's message. To expose a new function or read, add it to the lists in `game.ts`.
 
 - Tables have row-level security with **read policies only**. Nothing writes a table directly (a test checks this). "Can read" is `is_game_member(game_id)`; use it in the policy of every new Game table, and use a stricter policy where secrecy needs it (Orders).
 - Each operation is `security definer`, `set search_path = ''`, takes `auth.uid()` as the caller, checks the rules, and `raise exception '<plain English>'` when the request is not allowed. Lock the Game row (`select ... for update`) when the operation depends on its status.
 - End each migration that adds functions by revoking `execute` from `public, anon` and granting it to `authenticated` (Postgres grants new functions to everyone by default).
 - `apps/web/src/game-service.ts` is the typed doorway: one method per function plus the reads RLS allows. Add a method there, then call it from screens and tests. Errors surface as `Error(message)`.
-- Operations that need the rules engine (resolving a Phase) cannot run inside Postgres. They will run in an Edge Function that calls `adjudicate` with the secret key. The starting position is the one exception: `map_starts` holds a copy of each Map's `initialState`, and `test/map-starts.test.ts` fails if it drifts from the engine (add a migration replacing the row when a Map changes).
+- Operations that need the rules engine (saving Orders, resolving a Phase) cannot run inside Postgres. They run in the app server, which calls the database as its owner. The starting position is the one exception: `map_starts` holds a copy of each Map's `initialState`, and `test/map-starts.test.ts` fails if it drifts from the engine (add a migration replacing the row when a Map changes).
 
 Tables so far: `games` (Game Settings, status, invite code, current Phase), `game_members` (Players who joined, the Host included), `seats` (one per Nation; Player or Computer; `user_id` null means Civil Disorder once the Game starts), `phases` (Deadline, `state_before`, `results`), `map_starts`. A Seat is created per Nation at creation; Nations are dealt (random Games) or claimed (pick Games) and any member still without a Seat at start is dealt a free one. The invite is a column on `games` (`invite_code`), not a separate table.
 
@@ -76,7 +79,7 @@ Host tools (`20260106000000_host_tools.sql`, all refuse anyone but the Host, and
 
 ### Tests
 
-`npm run test:db` (needs `npm run db:start`) runs `apps/web/test/*.test.ts`: scenario tests that call the game service as different Players (`newPlayer()` in `test/support.ts` gives a signed-in client with only the publishable key, like the browser) and RLS tests. Put new scenarios in `test/game-service.test.ts` and read-access checks in `test/rls.test.ts`.
+`npm run test:db` (needs `docker compose up --build -d` at the repo root; `ACCORDS_URL` for another address) runs `apps/web/test/*.test.ts`: scenario tests that call the game service as different Players (`newPlayer()` in `test/support.ts` signs up through the API and gives the Player's own session, like the browser) and RLS tests. `adminSql()` runs SQL as the database owner (through `docker compose exec db psql`), `passDeadline()` moves a Deadline into the past and `resolveNow()` runs `apps/server/src/resolve-now.ts` in the app container. Tests still on Supabase (resolution, retreats, notifications, second factor, scheduler key) are listed in `vitest.db.config.ts` and use `test/legacy-supabase.ts` until their tickets move them. Put new scenarios in `test/game-service.test.ts` and read-access checks in `test/rls.test.ts`.
 
 ### Routes
 
@@ -88,15 +91,12 @@ Host tools (`20260106000000_host_tools.sql`, all refuse anyone but the Host, and
 
 ### Orders and the Edge Function
 
-How the server checks Orders (decision for every engine-dependent operation): **the engine stays the single source of legality, and it runs in an Edge Function.**
+How the server checks Orders (decision for every engine-dependent operation): **the engine stays the single source of legality, and it runs in the app server.**
 
-- `supabase/functions/save-orders` is called by the browser (`saveOrders` in `game-service.ts`). It identifies the caller from the session token, reads the Phase's `state_before` and the caller's Seat, runs `checkOrders` (`src/orders.ts`, built on the engine's `legalOrders` and `legalBuilds`) and rejects any Order not in the list or a second Order for one Unit. Only then does it call the `save_orders` database function with the secret key.
-- `save_orders` is granted to the secret-key role (`service_role` in Postgres) only, so Players cannot skip the check; the `orders` table has no write policies. The database function still checks the Seat, the Game being active and not paused, the Phase being current and unresolved, and the Deadline.
+- `POST /api/orders` (`saveOrders` in `apps/server/src/game.ts`, called by `saveOrders` in `game-service.ts`) reads the Phase's `state_before` and the caller's Seat, runs `checkOrders` (`src/orders.ts`, built on the engine's `legalOrders` and `legalBuilds`) and rejects any Order not in the list or a second Order for one Unit. Only then does it call the `save_orders` database function as the database owner.
+- `save_orders` is not callable by Players (not granted to `authenticated`, and not in the server's function list), so nobody can skip the check; the `orders` table has no write policies. The database function still checks the Seat, the Game being active and not paused, the Phase being current and unresolved, and the Deadline.
 - The browser offers exactly the same list (`legalFor` in `src/orders.ts`, narrowed tap by tap in `src/order-entry.ts`), so a rejection only happens to a tampered or stale request.
-- Deno cannot read the workspace packages, so `npm run build:functions` bundles the engine, the Europe Map data and `checkOrders` into `supabase/functions/_shared/rules.js` (generated, committed, ignored by prettier and eslint). **Run it after any change to the engine, a Map or `src/orders.ts`**; CI fails if the committed bundle is stale. A later Edge Function (resolving Phases) imports `maps` and `adjudicate` from the same bundle: add the export to `scripts/function-entry/rules.ts`.
-- The function uses plain `fetch` against Supabase's REST and Auth endpoints (no npm imports), so it boots without network access. `verify_jwt` is off in `supabase/config.jsonc` because the function checks the token itself (it also works with the new non-JWT API keys).
-- `supabase start` serves `supabase/functions` automatically, but only functions that exist when it starts: after adding a function, `npm run db:stop && npm run db:start`. Editing an existing function hot-reloads.
-- Production: deploy with `npx supabase functions deploy save-orders` (CI deploy comes with the setup tickets). Edge Functions get `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS` and `SUPABASE_SECRET_KEYS` (JSON keyed by name) automatically; `_shared/keys.ts` reads them. `save-orders` keeps `verify_jwt` on.
+- Node cannot load the TypeScript workspace packages directly, so `npm run build:functions` bundles the engine, the Europe Map data and `checkOrders` into `supabase/functions/_shared/rules.js` (generated, committed, ignored by prettier and eslint), which the server (`game.ts`, `resolve.ts`) and the remaining Edge Functions import. **Run it after any change to the engine, a Map or `src/orders.ts`**; CI fails if the committed bundle is stale. Add new exports to `scripts/function-entry/rules.ts`.
 
 Secrecy: `orders` read policy is "a Seat reads its own row, or any member reads once the Phase has `resolved_at`". Who has submitted is shown through `phase_submissions(phase)` (Seat and flag only), never the Orders. `set_submitted` flips the flag without touching the Orders (a Seat with no saved Orders submits an empty list: every Unit holds). Saving Orders in the app withdraws a submission; saving through `saveOrders` takes a `submitted` argument.
 

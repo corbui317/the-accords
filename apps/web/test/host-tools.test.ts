@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseOrder } from '@accords/engine';
 import type { GameState } from '@accords/engine';
-import { admin, inviteCode, newPlayer, passDeadline, resolveNow } from './support';
+import {
+  adminSql,
+  anonymousClient,
+  inviteCode,
+  newPlayer,
+  passDeadline,
+  resolveNow,
+} from './support';
 import { seatsToPrompt } from '../src/host';
 
 // Ada (Host) is England, Bo is France, Cy is Germany; the other Nations are in Civil Disorder.
@@ -96,10 +103,9 @@ describe('pause and resume', () => {
   it('puts the Deadline back by the length of the pause', async () => {
     await t.ada.service.setPaused(t.gameId, true);
     // Pretend the pause began 30 minutes ago.
-    await admin()
-      .from('games')
-      .update({ paused_at: new Date(Date.now() - 30 * 60_000).toISOString() })
-      .eq('id', t.gameId);
+    await adminSql(
+      `update public.games set paused_at = now() - interval '30 minutes' where id = '${t.gameId}'`,
+    );
     const before = await deadlineOf(t);
     await t.ada.service.setPaused(t.gameId, false);
     const gained = ((await deadlineOf(t)) - before) / 60_000;
@@ -222,10 +228,9 @@ describe('only the Host may use Host tools', () => {
     expect(await t.ada.service.seatInvites(t.gameId)).toEqual([]);
     expect(await t.bo.service.seatInvites(t.gameId)).toEqual([]);
 
-    const { anonymousClient } = await import('./support');
-    const anon = anonymousClient();
-    const { error } = await anon.rpc('set_paused', { p_game: t.gameId, p_paused: true });
-    expect(error).not.toBeNull();
+    await expect(
+      anonymousClient()('POST', 'rpc/set_paused', { p_game: t.gameId, p_paused: true }),
+    ).rejects.toThrow('Not signed in');
   });
 
   it('refuses Host tools in a Game that is not in play', async () => {

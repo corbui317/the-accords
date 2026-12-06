@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { GameState, Order } from '@accords/engine';
-import { admin, inviteCode, newPlayer } from './support';
+import { admin, inviteCode, newPlayer } from './legacy-supabase';
 import { localSupabase } from '../e2e/support/local-supabase';
 
 // Retreat and Winter adjustment Phases. A started Game (Ada England, Bo France) is moved into

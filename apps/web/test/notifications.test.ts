@@ -9,8 +9,8 @@ import {
   resolveNow,
   subscribe,
   waitFor,
-} from './support';
-import type { TestPlayer } from './support';
+} from './legacy-supabase';
+import type { TestPlayer } from './legacy-supabase';
 
 // Ada (Host) is England, Bo is France, Cy is Germany; the other Nations are in Civil Disorder.
 // `watching` are the Players who turned notifications on before the Game started.

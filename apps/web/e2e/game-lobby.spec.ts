@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { testSignIn, uniqueEmail } from './support/sign-in';
+import { signUpNamed } from './support/sign-in';
 
 test('a Host creates a Game, a second Player joins by link, and the Host starts it', async ({
   browser,
   baseURL,
 }) => {
   const hostPage = await (await browser.newContext()).newPage();
-  await testSignIn(hostPage, uniqueEmail('host'), baseURL);
-  await hostPage.getByLabel('Display name').fill('Hosta');
-  await hostPage.getByRole('button', { name: 'Save name' }).click();
+  await signUpNamed(hostPage, 'Hosta');
 
   await hostPage.getByRole('link', { name: 'Create a Game' }).click();
   await hostPage.getByLabel('Game name').fill('Friday Accords');
@@ -23,12 +21,9 @@ test('a Host creates a Game, a second Player joins by link, and the Host starts 
 
   // A friend opens the link while signed out, signs in, and lands on the invite.
   const friendPage = await (await browser.newContext()).newPage();
-  const friendEmail = uniqueEmail('friend');
   await friendPage.goto(new URL(new URL(link).pathname, baseURL).toString());
-  await expect(friendPage.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
-  await testSignIn(friendPage, friendEmail, baseURL);
-  await friendPage.getByLabel('Display name').fill('Friendo');
-  await friendPage.getByRole('button', { name: 'Save name' }).click();
+  await expect(friendPage.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await signUpNamed(friendPage, 'Friendo');
   await expect(friendPage.getByText('Hosta invites you to')).toBeVisible();
   await friendPage.getByRole('button', { name: 'Join Game' }).click();
   await expect(friendPage.getByRole('heading', { name: 'Friday Accords' })).toBeVisible();
@@ -52,10 +47,8 @@ test('a Host creates a Game, a second Player joins by link, and the Host starts 
   await expect(friendPage.getByText('In play')).toBeVisible();
 });
 
-test('in a pick Game a Player claims a free Nation', async ({ page, baseURL }) => {
-  await testSignIn(page, uniqueEmail('picker'), baseURL);
-  await page.getByLabel('Display name').fill('Pat');
-  await page.getByRole('button', { name: 'Save name' }).click();
+test('in a pick Game a Player claims a free Nation', async ({ page }) => {
+  await signUpNamed(page, 'Pat');
   await page.getByRole('link', { name: 'Create a Game' }).click();
   await page.getByLabel('Game name').fill('Pick one');
   await page.getByLabel('Nations').selectOption('pick');

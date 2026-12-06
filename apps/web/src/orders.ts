@@ -2,7 +2,7 @@ import { formatOrder, legalBuilds, legalOrders } from '@accords/engine';
 import type { GameState, MapData, NationId, Order, Unit } from '@accords/engine';
 
 // What a Nation may order in the current Phase, straight from the engine. The browser offers
-// exactly this list, and the save-orders Edge Function (bundled from this file) accepts nothing
+// exactly this list, and the app server (which runs a bundle built from this file) accepts nothing
 // outside it, so the engine stays the single source of what is legal.
 
 /** The Units that can be given an Order this Phase: dislodged Units in a retreat Phase. */

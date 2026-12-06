@@ -15,7 +15,6 @@ import type {
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
 import { Countdown } from './Countdown';
-import { supabase } from './supabase';
 import { Link } from './Link';
 import { useOrderEntry } from './OrderPanel';
 import { seatsToPrompt } from './host';
@@ -79,29 +78,11 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     load().catch((e: Error) => setError(e.message));
   }, [load]);
 
-  // Live updates: a new Phase (or any change to the Game) reloads the screen. The slow refresh
-  // also picks up who has submitted, which Realtime cannot show without revealing Orders.
+  // A slow refresh picks up a new Phase, a changed Game and who has submitted.
   useEffect(() => {
-    const refresh = () => void load().catch((e: Error) => setError(e.message));
-    const channel = supabase
-      .channel(`game-${id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'games', filter: `id=eq.${id}` },
-        refresh,
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'phases', filter: `game_id=eq.${id}` },
-        refresh,
-      )
-      .subscribe();
-    const timer = setInterval(refresh, 15_000);
-    return () => {
-      clearInterval(timer);
-      void supabase.removeChannel(channel);
-    };
-  }, [id, load]);
+    const timer = setInterval(() => void load().catch((e: Error) => setError(e.message)), 15_000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   async function act(fn: () => Promise<unknown>) {
     setError('');

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { gameService } from '../src/game-service';
 import { freshTotpCode } from '../e2e/support/totp';
 import { localSupabase } from '../e2e/support/local-supabase';
-import { clientWithSession, emailLinkPlayer, inviteCode, newPlayer, sessionToken } from './support';
+import {
+  clientWithSession,
+  emailLinkPlayer,
+  inviteCode,
+  newPlayer,
+  sessionToken,
+} from './legacy-supabase';
 
 const refused = /second factor/i;
 

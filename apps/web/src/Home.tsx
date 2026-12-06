@@ -7,7 +7,6 @@ import { GameScreen } from './GameScreen';
 import { Join } from './Join';
 import { Link } from './Link';
 import { Notifications } from './Notifications';
-import { Security } from './SecondFactor';
 import { NewGame } from './NewGame';
 import { pendingInviteKey } from './games';
 import { navigate, usePath } from './router';
@@ -80,7 +79,6 @@ export function Home({ me, onChange }: { me: Me; onChange: (me: Me | null) => vo
           Change name
         </button>
         <Link to="/notifications">Notifications</Link>
-        <Link to="/security">Security</Link>
         <button type="button" onClick={signOut}>
           Sign out
         </button>
@@ -97,7 +95,6 @@ function route(path: string, userId: string) {
   const game = /^\/games\/([\w-]+)$/.exec(path);
   if (game?.[1]) return <GameScreen key={game[1]} id={game[1]} userId={userId} />;
   if (path === '/new') return <NewGame />;
-  if (path === '/security') return <Security />;
   if (path === '/notifications') return <Notifications />;
   return <GamesList />;
 }

@@ -1,42 +1,60 @@
-import { createHmac, randomUUID } from 'node:crypto';
-import { expect } from 'vitest';
-import { createClient } from '@supabase/supabase-js';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { Api } from '../src/api';
 import { gameService } from '../src/game-service';
-import { localSupabase } from '../e2e/support/local-supabase';
+
+// The database tests run against the app server as Operators run it: `docker compose up` at the
+// repo root (ACCORDS_URL to use another address). Players go through the same API as the browser.
+
+const baseUrl = process.env.ACCORDS_URL ?? 'http://localhost:8080';
+const root = new URL('../../..', import.meta.url).pathname;
+const run = promisify(execFile);
 
 export type TestPlayer = {
   id: string;
-  email: string;
-  client: SupabaseClient;
+  username: string;
+  // The raw API as this Player, for calls the game service does not offer.
+  call: Api;
   service: ReturnType<typeof gameService>;
 };
 
 const password = 'test-password-1234';
 
-export function admin(): SupabaseClient {
-  const { url, secretKey } = localSupabase();
-  return createClient(url, secretKey, { auth: { persistSession: false } });
+// The API with a given session cookie, or none (a signed-out visitor).
+export function apiClient(cookie?: string): Api {
+  return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`${baseUrl}/api/${path}`, {
+      method,
+      headers: {
+        ...(cookie ? { cookie } : {}),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}`);
+    return data as T;
+  };
 }
 
-// A signed-in Player with a client that only has the publishable key plus their own session,
-// exactly what the browser has.
+export function anonymousClient(): Api {
+  return apiClient();
+}
+
+// A new account, signed up through the API, with its display name set.
 export async function newPlayer(displayName: string): Promise<TestPlayer> {
-  const { url, publishableKey } = localSupabase();
-  const email = `${displayName.toLowerCase()}-${randomUUID()}@example.test`;
-  const created = await admin().auth.admin.createUser({ email, password, email_confirm: true });
-  if (created.error) throw created.error;
-  const id = created.data.user.id;
-  await admin().from('profiles').update({ display_name: displayName }).eq('id', id);
-  const client = createClient(url, publishableKey, { auth: { persistSession: false } });
-  const signedIn = await client.auth.signInWithPassword({ email, password });
-  if (signedIn.error) throw signedIn.error;
-  return { id, email, client, service: gameService(client) };
-}
-
-export function anonymousClient(): SupabaseClient {
-  const { url, publishableKey } = localSupabase();
-  return createClient(url, publishableKey, { auth: { persistSession: false } });
+  const username = `${displayName.toLowerCase().slice(0, 8)}_${randomBytes(5).toString('hex')}`;
+  const res = await fetch(`${baseUrl}/api/sign-up`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) throw new Error(`Sign-up failed: ${await res.text()}`);
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0];
+  const call = apiClient(cookie);
+  const me = await call<{ id: string }>('PUT', 'profile', { displayName });
+  return { id: me.id, username, call, service: gameService(call) };
 }
 
 export async function inviteCode(host: TestPlayer, gameId: string): Promise<string> {
@@ -45,121 +63,45 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
   return game.invite_code;
 }
 
-// The server-side resolve entry point, called the way the scheduled job calls it.
-export async function resolveNow(phaseId?: string) {
-  const { url, secretKey } = localSupabase();
-  const res = await fetch(`${url}/functions/v1/resolve-phases`, {
-    method: 'POST',
-    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify(phaseId ? { phase_id: phaseId } : {}),
-  });
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { outcomes: { resolved: boolean; reason?: string }[] }).outcomes;
+// Runs SQL as the database owner (what Supabase's secret key used to do) and returns the rows of
+// a query. Test values are uuids and literals we made, so interpolating them is fine.
+export async function adminSql<T = Record<string, unknown>>(query: string): Promise<T[]> {
+  const select = /^\s*(select|with)\b/i.test(query);
+  const { stdout } = await run(
+    'docker',
+    [
+      ...['compose', 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', 'accords'],
+      ...['-v', 'ON_ERROR_STOP=1', '-qAt', '-c'],
+      select ? `select coalesce(json_agg(t), '[]') from (${query}) t` : query,
+    ],
+    { cwd: root },
+  );
+  return select ? (JSON.parse(stdout) as T[]) : [];
 }
 
 // Simulates the Deadline passing.
 export async function passDeadline(phaseId: string) {
-  const { error } = await admin()
-    .from('phases')
-    .update({ deadline: new Date(Date.now() - 1000).toISOString() })
-    .eq('id', phaseId);
-  if (error) throw error;
+  await adminSql(
+    `update public.phases set deadline = now() - interval '1 second' where id = '${phaseId}'`,
+  );
 }
 
-// A signed-in session for a user whose sign-in method we choose: `methods` are the Supabase
-// authentication methods ('otp' for an email link, 'oauth' for Google, 'password'), which the server
-// reads from the session token. Built by signing the token with the local development JWT secret.
-export function sessionToken(userId: string, methods: string[], aal: 'aal1' | 'aal2' = 'aal1') {
-  const { jwtSecret } = localSupabase();
-  const now = Math.floor(Date.now() / 1000);
-  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const body = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({
-    iss: 'supabase-demo',
-    sub: userId,
-    role: 'authenticated',
-    aud: 'authenticated',
-    aal,
-    amr: methods.map((method) => ({ method, timestamp: now })),
-    session_id: crypto.randomUUID(),
-    iat: now,
-    exp: now + 3600,
-  })}`;
-  return `${body}.${createHmac('sha256', jwtSecret).update(body).digest('base64url')}`;
-}
-
-// A client signed in the way `methods` says, without going through Auth (see sessionToken).
-export function clientWithSession(token: string): SupabaseClient {
-  const { url, publishableKey } = localSupabase();
-  return createClient(url, publishableKey, {
-    auth: { persistSession: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-}
-
-// A Player who signed in with an email link (no password, no second factor yet).
-export async function emailLinkPlayer(displayName: string) {
-  const { url, publishableKey } = localSupabase();
-  const email = `${displayName.toLowerCase()}-${randomUUID()}@example.test`;
-  const created = await admin().auth.admin.createUser({ email, email_confirm: true });
-  if (created.error) throw created.error;
-  const id = created.data.user.id;
-  await admin().from('profiles').update({ display_name: displayName }).eq('id', id);
-  return { id, email, signIn: () => emailLinkClient(email), url, publishableKey };
-}
-
-// Signs in with a freshly generated email link, as clicking the link in an email does.
-export async function emailLinkClient(email: string): Promise<SupabaseClient> {
-  const link = await admin().auth.admin.generateLink({ type: 'magiclink', email });
-  if (link.error) throw link.error;
-  const client = anonymousClient();
-  const verified = await client.auth.verifyOtp({
-    token_hash: link.data.properties.hashed_token,
-    type: 'magiclink',
-  });
-  if (verified.error) throw verified.error;
-  return client;
-}
-
-// Asks the notification sender to send what is due, the way the scheduled job does.
-export async function notifyNow() {
-  const { url, secretKey } = localSupabase();
-  const res = await fetch(`${url}/functions/v1/send-notifications`, {
-    method: 'POST',
-    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  expect(res.status).toBe(200);
-}
-
-export type Delivery = {
-  kind: string;
-  endpoint: string;
-  status: string;
-  payload: { title: string; body: string; url: string };
-};
-
-// Everything the (fake) push sender has been asked to send to a Player so far.
-export async function deliveriesTo(userId: string): Promise<Delivery[]> {
-  const { data, error } = await admin()
-    .from('push_deliveries')
-    .select('kind, endpoint, status, payload')
-    .eq('user_id', userId)
-    .order('created_at');
-  if (error) throw error;
-  return data as Delivery[];
-}
-
-let pushCounter = 0;
-// Turns notifications on for a Player's "device" with a made-up subscription.
-export async function subscribe(player: TestPlayer) {
-  const sub = {
-    endpoint: `https://push.example.test/send/${player.id}-${Date.now()}-${pushCounter++}`,
-    p256dh:
-      'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
-    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
-  };
-  await player.service.savePushSubscription(sub);
-  return sub;
+// Resolves what is ready now, as the server's Phase timer will (ticket #45).
+export async function resolveNow(phaseId?: string) {
+  const { stdout } = await run(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'app',
+      'node',
+      'apps/server/src/resolve-now.ts',
+      ...(phaseId ? [phaseId] : []),
+    ],
+    { cwd: root },
+  );
+  return JSON.parse(stdout) as { phase_id: string; resolved: boolean; reason?: string }[];
 }
 
 export async function waitFor<T>(

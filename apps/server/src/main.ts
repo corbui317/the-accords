@@ -13,7 +13,9 @@ import {
   signIn,
   signUp,
 } from './accounts.ts';
+import pg from 'pg';
 import { asPlayer, migrate, pool, serverSecret } from './db.ts';
+import { GameError, callFunction, read, saveOrders } from './game.ts';
 
 const port = Number(process.env.PORT ?? 8080);
 const webDir = fileURLToPath(new URL('../../web/dist/', import.meta.url));
@@ -105,6 +107,17 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     );
     return json(res, 200, { ...player, displayName });
   }
+
+  const [, kind, name] = path.split('/').slice(1);
+  if (req.method === 'POST' && kind === 'rpc' && name) {
+    return json(res, 200, await callFunction(player.id, name, await body(req)));
+  }
+  if (req.method === 'GET' && kind === 'read' && name) {
+    const param = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? undefined;
+    return json(res, 200, await read(player.id, name, param));
+  }
+  if (route === 'POST /api/orders')
+    return json(res, 200, await saveOrders(player.id, await body(req)));
   json(res, 404, { error: 'Not found' });
 }
 
@@ -129,6 +142,9 @@ createServer(async (req, res) => {
     else await web(res, path);
   } catch (e) {
     if (e instanceof AccountError) return json(res, 400, { error: e.message });
+    if (e instanceof GameError) return json(res, e.status, { error: e.message });
+    // The game functions' own refusals ("Only the Host can …") and row-level security.
+    if (e instanceof pg.DatabaseError) return json(res, 400, { error: e.message });
     console.error(e);
     if (!res.headersSent) json(res, 500, { error: 'Something went wrong' });
   }

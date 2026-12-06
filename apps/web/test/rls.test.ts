@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { anonymousClient, inviteCode, newPlayer } from './support';
 import type { TestPlayer } from './support';
 
-// Row-level security, tested by acting as different users with the same client the browser has.
+// Row-level security, tested by acting as different users through the same API the browser uses.
 describe('who can read what', () => {
   let host: TestPlayer;
   let member: TestPlayer;
@@ -37,39 +37,30 @@ describe('who can read what', () => {
 
   it('a signed-out visitor reads none of it', async () => {
     const anon = anonymousClient();
-    for (const table of ['games', 'seats', 'phases', 'game_members', 'map_starts', 'profiles']) {
-      const { data } = await anon.from(table).select('*');
-      expect(data ?? [], table).toEqual([]);
+    for (const read of ['games', 'seats', 'phases', 'members', 'profiles']) {
+      await expect(anon('GET', `read/${read}?id=${gameId}`), read).rejects.toThrow('Not signed in');
     }
-    const { error } = await anon.rpc('create_game', { p_name: 'x', p_settings: {} });
-    expect(error).not.toBeNull();
+    await expect(anon('POST', 'rpc/create_game', { p_name: 'x', p_settings: {} })).rejects.toThrow(
+      'Not signed in',
+    );
   });
 
   it('only people who share a Game see each other’s profiles', async () => {
-    const { data: seenByMember } = await member.client.from('profiles').select('display_name');
-    expect(seenByMember?.map((p) => p.display_name).sort()).toEqual(['Host', 'Member']);
-    const { data: seenByOutsider } = await outsider.client.from('profiles').select('display_name');
-    expect(seenByOutsider?.map((p) => p.display_name)).toEqual(['Outsider']);
+    const seenByMember = await member.service.listProfiles();
+    expect(seenByMember.map((p) => p.display_name).sort()).toEqual(['Host', 'Member']);
+    const seenByOutsider = await outsider.service.listProfiles();
+    expect(seenByOutsider.map((p) => p.display_name)).toEqual(['Outsider']);
   });
 
-  it('nobody can write the tables directly, not even the Host', async () => {
+  it('nobody can write the tables or call the server-only functions, not even the Host', async () => {
     for (const p of [host, member, outsider]) {
-      const update = await p.client
-        .from('games')
-        .update({ status: 'finished', name: 'hacked' })
-        .eq('id', gameId)
-        .select();
-      expect(update.data ?? []).toEqual([]);
-      const seat = await p.client
-        .from('seats')
-        .update({ user_id: p.id })
-        .eq('game_id', gameId)
-        .select();
-      expect(seat.data ?? []).toEqual([]);
-      const phase = await p.client.from('phases').delete().eq('game_id', gameId).select();
-      expect(phase.data ?? []).toEqual([]);
-      const insert = await p.client.from('game_members').insert({ game_id: gameId, user_id: p.id });
-      expect(insert.error).not.toBeNull();
+      for (const fn of ['save_orders', 'resolve_phase', 'candidate_phases', 'is_game_member']) {
+        await expect(p.call('POST', `rpc/${fn}`, {}), fn).rejects.toThrow('No such function');
+      }
+      await expect(p.call('GET', 'read/accounts')).rejects.toThrow('Nothing to read');
+      await expect(p.call('POST', 'rpc/create_game', { 'p_name) --': 'x' })).rejects.toThrow(
+        'Bad argument',
+      );
     }
     expect((await host.service.getGame(gameId))?.name).toBe('Private');
     expect(await host.service.listSeats(gameId)).toHaveLength(7);

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { admin, newPlayer, waitFor } from './support';
+import { admin, newPlayer, waitFor } from './legacy-supabase';
 import { localSupabase } from '../e2e/support/local-supabase';
 
 // The two functions the database calls on a schedule accept only a secret key on `apikey`.

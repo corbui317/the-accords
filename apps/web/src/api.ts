@@ -2,6 +2,8 @@
 
 export type Me = { id: string; username: string; displayName: string };
 
+export type Api = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/${path}`, {
     method,

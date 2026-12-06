@@ -19,6 +19,7 @@ COPY apps/server/package.json apps/server/
 RUN npm ci --omit=dev --no-audit --no-fund -w @accords/server
 COPY apps/server apps/server
 COPY supabase/migrations supabase/migrations
+COPY supabase/functions/_shared/rules.js supabase/functions/_shared/rules.js
 COPY --from=build /app/apps/web/dist apps/web/dist
 USER node
 EXPOSE 8080

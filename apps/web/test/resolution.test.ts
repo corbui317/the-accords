@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { adjudicate, parseOrder } from '@accords/engine';
 import { europe } from '@accords/maps';
 import type { GameState } from '@accords/engine';
-import { admin, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './support';
+import { admin, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './legacy-supabase';
 
 const england = (text: string) => parseOrder(text, 'england');
 const france = (text: string) => parseOrder(text, 'france');
