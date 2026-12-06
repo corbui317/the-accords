@@ -1,9 +1,8 @@
 // The Supabase test helpers, kept only for the database tests that later tickets move to the app
-// server (notifications: #46, second factor: #47, scheduler key: #51). Those files are left out
-// of `npm run test:db` (see vitest.db.config.ts). Use support.ts.
+// server (second factor: #47, scheduler key: #51). Those files are left out of `npm run test:db`
+// (see vitest.db.config.ts). Use support.ts.
 
 import { createHmac, randomUUID } from 'node:crypto';
-import { expect } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { gameService } from '../src/game-service';
@@ -47,27 +46,6 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
   const game = await host.service.getGame(gameId);
   if (!game) throw new Error('Host cannot see their Game');
   return game.invite_code;
-}
-
-// The server-side resolve entry point, called the way the scheduled job calls it.
-export async function resolveNow(phaseId?: string) {
-  const { url, secretKey } = localSupabase();
-  const res = await fetch(`${url}/functions/v1/resolve-phases`, {
-    method: 'POST',
-    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify(phaseId ? { phase_id: phaseId } : {}),
-  });
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { outcomes: { resolved: boolean; reason?: string }[] }).outcomes;
-}
-
-// Simulates the Deadline passing.
-export async function passDeadline(phaseId: string) {
-  const { error } = await admin()
-    .from('phases')
-    .update({ deadline: new Date(Date.now() - 1000).toISOString() })
-    .eq('id', phaseId);
-  if (error) throw error;
 }
 
 // A signed-in session for a user whose sign-in method we choose: `methods` are the Supabase
@@ -122,48 +100,6 @@ export async function emailLinkClient(email: string): Promise<SupabaseClient> {
   });
   if (verified.error) throw verified.error;
   return client;
-}
-
-// Asks the notification sender to send what is due, the way the scheduled job does.
-export async function notifyNow() {
-  const { url, secretKey } = localSupabase();
-  const res = await fetch(`${url}/functions/v1/send-notifications`, {
-    method: 'POST',
-    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  expect(res.status).toBe(200);
-}
-
-export type Delivery = {
-  kind: string;
-  endpoint: string;
-  status: string;
-  payload: { title: string; body: string; url: string };
-};
-
-// Everything the (fake) push sender has been asked to send to a Player so far.
-export async function deliveriesTo(userId: string): Promise<Delivery[]> {
-  const { data, error } = await admin()
-    .from('push_deliveries')
-    .select('kind, endpoint, status, payload')
-    .eq('user_id', userId)
-    .order('created_at');
-  if (error) throw error;
-  return data as Delivery[];
-}
-
-let pushCounter = 0;
-// Turns notifications on for a Player's "device" with a made-up subscription.
-export async function subscribe(player: TestPlayer) {
-  const sub = {
-    endpoint: `https://push.example.test/send/${player.id}-${Date.now()}-${pushCounter++}`,
-    p256dh:
-      'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
-    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
-  };
-  await player.service.savePushSubscription(sub);
-  return sub;
 }
 
 export async function waitFor<T>(

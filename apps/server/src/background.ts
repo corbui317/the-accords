@@ -1,11 +1,14 @@
 import type { PoolClient } from 'pg';
 import { pool } from './db.ts';
+import { sendNotifications } from './notify.ts';
 import { resolvePhase, resolvePhases } from './resolve.ts';
 
 // The work the server does on its own. Every minute it resolves the Phases that are ready (a
-// Deadline passed). The database also asks for it with a NOTIFY on `resolve_phase` (poke_resolver:
-// a Seat submitted, a Game resumed), so the last Seat to submit resolves the Phase at once.
-// resolve_phase re-checks everything under the Game lock, so overlapping runs are harmless.
+// Deadline passed) and sends the notifications that are due. The database also asks for it with
+// a NOTIFY: on `resolve_phase` (poke_resolver: a Seat submitted, a Game resumed), so the last Seat
+// to submit resolves the Phase at once, and on `send_notifications` (poke_notifier: a Phase
+// opened). resolve_phase re-checks everything under the Game lock, and each notification is
+// claimed before it is sent, so overlapping runs are harmless.
 
 const minute = 60_000;
 
@@ -24,6 +27,10 @@ async function sweep(): Promise<void> {
   }
 }
 
+function notify(): void {
+  sendNotifications().catch(log('Sending notifications'));
+}
+
 // Listens on its own connection, and connects again if it drops (the timer covers the gap).
 async function listen(): Promise<void> {
   let client: PoolClient | undefined;
@@ -38,11 +45,12 @@ async function listen(): Promise<void> {
   try {
     client = await pool.connect();
     client.on('notification', ({ channel, payload }) => {
+      if (channel === 'send_notifications') return notify();
       if (channel !== 'resolve_phase') return;
       (payload ? resolvePhase(payload) : sweep()).catch(log('Resolving'));
     });
     client.on('error', retry);
-    await client.query('listen resolve_phase');
+    await client.query('listen resolve_phase; listen send_notifications');
   } catch (err) {
     retry(err as Error);
   }
@@ -50,6 +58,10 @@ async function listen(): Promise<void> {
 
 export function startBackground(): void {
   void listen();
-  setInterval(() => sweep().catch(log('Resolving')), minute);
-  sweep().catch(log('Resolving'));
+  const tick = () => {
+    sweep().catch(log('Resolving'));
+    notify();
+  };
+  setInterval(tick, minute);
+  tick();
 }

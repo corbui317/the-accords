@@ -5,7 +5,6 @@ import type { PushState } from './push';
 const explanation: Record<PushState, string> = {
   unsupported:
     'This browser cannot show notifications. On an iPhone, add the app to your Home Screen first.',
-  unconfigured: 'Notifications are not set up for this copy of the app.',
   blocked:
     'Notifications are blocked for this site. Allow them in your browser settings, then try again.',
   off: 'Notifications are off on this device.',

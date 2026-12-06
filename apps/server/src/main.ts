@@ -17,6 +17,7 @@ import pg from 'pg';
 import { startBackground } from './background.ts';
 import { asPlayer, migrate, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
+import { vapidKeys } from './notify.ts';
 
 const port = Number(process.env.PORT ?? 8080);
 const webDir = fileURLToPath(new URL('../../web/dist/', import.meta.url));
@@ -32,6 +33,7 @@ const types: Record<string, string> = {
 
 await migrate();
 const secret = await serverSecret('session');
+const { publicKey: pushKey } = await vapidKeys();
 startBackground();
 
 type Me = { id: string; username: string; displayName: string };
@@ -93,6 +95,8 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   if (route === 'POST /api/sign-out') {
     return json(res, 200, {}, { 'set-cookie': clearedSessionCookieHeader() });
   }
+  // The public half of the Web Push key pair, which the browser subscribes with.
+  if (route === 'GET /api/push-key') return json(res, 200, { publicKey: pushKey });
 
   const accountId = sessionAccountId(secret, cookie(req, sessionCookie));
   const player = accountId && (await me(accountId));

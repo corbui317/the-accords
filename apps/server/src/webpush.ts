@@ -1,12 +1,11 @@
-// Web Push without npm packages (Edge Functions here import nothing from npm): the VAPID
-// signature (RFC 8292) and the encrypted payload (RFC 8291, aes128gcm) with Web Crypto only.
-// Runs in Deno and Node. Tested in supabase/functions/_shared/webpush.test.ts.
+// Web Push without npm packages: the VAPID signature (RFC 8292) and the encrypted payload
+// (RFC 8291, aes128gcm) with Web Crypto only. Tested in apps/server/test/webpush.test.ts.
 
 export type PushSubscription = { endpoint: string; p256dh: string; auth: string };
 export type Vapid = { subject: string; publicKey: string; privateKey: string };
 
 // The public half of a P-256 private key (both base64url, public as the 65-byte uncompressed
-// point). Web Crypto cannot derive it, and the environment contract only holds the private key.
+// point). Web Crypto cannot derive it, and the server stores only the private key.
 export function vapidPublicKey(privateKey: string): string {
   const p = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n;
   const mod = (a: bigint) => ((a % p) + p) % p;

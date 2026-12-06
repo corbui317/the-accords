@@ -54,7 +54,7 @@ export async function callFunction(
   const returns = functions[name];
   if (!returns) throw new GameError('No such function', 404);
   const keys = Object.keys(args);
-  if (keys.some((k) => !/^p_[a-z_]+$/.test(k))) throw new GameError('Bad argument name');
+  if (keys.some((k) => !/^p_[a-z0-9_]+$/.test(k))) throw new GameError('Bad argument name');
   // Named arguments; objects (a Game's settings) go as JSON.
   const params = keys.map((k) => {
     const v = args[k];

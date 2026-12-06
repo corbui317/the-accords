@@ -86,22 +86,64 @@ export async function passDeadline(phaseId: string) {
   );
 }
 
-// Resolves what is ready now, as the server's minute timer does.
-export async function resolveNow(phaseId?: string) {
+// Runs one of the server's scripts in the app container and returns what it printed (JSON).
+async function inApp<T>(script: string, ...args: string[]): Promise<T> {
   const { stdout } = await run(
     'docker',
-    [
-      'compose',
-      'exec',
-      '-T',
-      'app',
-      'node',
-      'apps/server/src/resolve-now.ts',
-      ...(phaseId ? [phaseId] : []),
-    ],
+    ['compose', 'exec', '-T', 'app', 'node', `apps/server/src/${script}`, ...args],
     { cwd: root },
   );
-  return JSON.parse(stdout) as { phase_id: string; resolved: boolean; reason?: string }[];
+  return JSON.parse(stdout) as T;
+}
+
+// Resolves what is ready now, as the server's minute timer does.
+export async function resolveNow(phaseId?: string) {
+  return inApp<{ phase_id: string; resolved: boolean; reason?: string }[]>(
+    'resolve-now.ts',
+    ...(phaseId ? [phaseId] : []),
+  );
+}
+
+// Sends the notifications that are due now, as the server's minute timer does.
+export async function notifyNow() {
+  return inApp<{ sent: number }>('notify-now.ts');
+}
+
+// Makes the server record pushes in push_deliveries instead of sending them (the test endpoints
+// are made up). Never set by an Operator.
+export async function fakePushSender() {
+  await adminSql(
+    `insert into public.service_config (key, value) values ('push_sender', 'fake')
+     on conflict (key) do update set value = 'fake'`,
+  );
+}
+
+export type Delivery = {
+  kind: string;
+  endpoint: string;
+  status: string;
+  payload: { title: string; body: string; url: string };
+};
+
+// Everything the push sender has been asked to send to a Player so far.
+export async function deliveriesTo(userId: string): Promise<Delivery[]> {
+  return adminSql<Delivery>(
+    `select kind, endpoint, status, payload from public.push_deliveries
+     where user_id = '${userId}' order by created_at`,
+  );
+}
+
+let pushCounter = 0;
+// Turns notifications on for a Player's "device" with a made-up subscription.
+export async function subscribe(player: TestPlayer) {
+  const sub = {
+    endpoint: `https://push.example.test/send/${player.id}-${Date.now()}-${pushCounter++}`,
+    p256dh:
+      'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+  };
+  await player.service.savePushSubscription(sub);
+  return sub;
 }
 
 export async function waitFor<T>(

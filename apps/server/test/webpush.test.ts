@@ -6,7 +6,7 @@ import {
   sendWebPush,
   vapidAuthorization,
   vapidPublicKey,
-} from './webpush';
+} from '../src/webpush.ts';
 
 // Inputs of the worked example in RFC 8291 appendix A (public test keys, not secrets).
 const rfc = {

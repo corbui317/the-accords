@@ -1,10 +1,9 @@
+import { api } from './api';
 import { games } from './games';
 
-// Notifications on this device: the browser's Web Push subscription, mirrored to the server.
-// 'unconfigured' = the app was built without VITE_VAPID_PUBLIC_KEY.
-export type PushState = 'unsupported' | 'unconfigured' | 'blocked' | 'off' | 'on';
-
-const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
+// Notifications on this device: the browser's Web Push subscription, mirrored to the server. The
+// server makes its own key pair and hands out the public half (GET /api/push-key).
+export type PushState = 'unsupported' | 'blocked' | 'off' | 'on';
 
 function supported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -17,7 +16,6 @@ async function currentSubscription() {
 
 export async function pushState(): Promise<PushState> {
   if (!supported()) return 'unsupported';
-  if (!publicKey) return 'unconfigured';
   if (Notification.permission === 'denied') return 'blocked';
   return (await currentSubscription()) ? 'on' : 'off';
 }
@@ -30,11 +28,12 @@ function keyBytes(base64url: string) {
 export async function turnOn(): Promise<PushState> {
   if ((await Notification.requestPermission()) !== 'granted') return 'blocked';
   const registration = await navigator.serviceWorker.ready;
+  const { publicKey } = await api<{ publicKey: string }>('GET', 'push-key');
   const subscription =
     (await registration.pushManager.getSubscription()) ??
     (await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: keyBytes(publicKey as string),
+      applicationServerKey: keyBytes(publicKey),
     }));
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error('The browser gave no push keys');

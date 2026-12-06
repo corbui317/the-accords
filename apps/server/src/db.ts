@@ -49,11 +49,14 @@ export async function migrate(): Promise<void> {
   }
 }
 
-// Reads a generated secret, making it on first use.
-export async function serverSecret(name: string): Promise<string> {
+// Reads a generated secret, making it on first use (32 random bytes unless `make` says otherwise).
+export async function serverSecret(
+  name: string,
+  make = () => randomBytes(32).toString('base64url'),
+): Promise<string> {
   await pool.query(
     'insert into public.server_secrets (name, value) values ($1, $2) on conflict (name) do nothing',
-    [name, randomBytes(32).toString('base64url')],
+    [name, make()],
   );
   const { rows } = await pool.query<{ value: string }>(
     'select value from public.server_secrets where name = $1',

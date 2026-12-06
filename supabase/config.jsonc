@@ -462,12 +462,6 @@
     },
   },
 
-  // Called by the database with a secret key on `apikey`, which it checks itself
-  // (_shared/keys.ts). Saving Orders and resolving Phases moved to the app server (apps/server).
-  "functions": {
-    "send-notifications": { "verify_jwt": false },
-  },
-
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
