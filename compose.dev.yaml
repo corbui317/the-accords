@@ -3,6 +3,8 @@
 # server, which restarts when its code changes. The database is published on localhost:5432.
 services:
   app:
+    # Its own tag, so the dev build never stands in for the app image.
+    image: the-accords:dev
     build:
       target: build
     command: node --watch apps/server/src/main.ts

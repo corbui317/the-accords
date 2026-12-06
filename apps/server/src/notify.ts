@@ -21,7 +21,9 @@ export function vapidKeys(): Promise<Vapid> {
     privateKey,
     publicKey: vapidPublicKey(privateKey),
     // A push service may use it to reach the Operator; any mailto: or https: address will do.
-    subject: process.env.VAPID_SUBJECT || 'mailto:operator@example.com',
+    subject:
+      process.env.VAPID_SUBJECT ||
+      (process.env.DOMAIN ? `https://${process.env.DOMAIN}` : 'mailto:operator@example.com'),
   }));
   return vapid;
 }

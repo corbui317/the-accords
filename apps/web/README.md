@@ -11,6 +11,8 @@ docker compose up --build                                       # the app as Ope
 docker compose -f compose.yaml -f compose.dev.yaml up --build   # development: Vite with hot reload on http://localhost:5173
 ```
 
+Operators need only `compose.yaml`: its `app` service uses the published image `ghcr.io/corbui317/the-accords:latest` (built and pushed on every push to main by `.github/workflows/publish.yml`, tagged `latest` and the commit sha, for amd64 and arm64), and `build: .` alongside it lets `docker compose up --build` build the same image from the code. The image runs as the `node` user. With `DOMAIN` set (for example in `.env`), the `proxy` service (Caddy, `caddy reverse-proxy`) serves `https://$DOMAIN` on ports 80 and 443 with an automatic certificate and forwards to the app; without it the service has 0 replicas (`replicas: 0${DOMAIN:+1}`), so plain `docker compose up -d` serves only http on 8080. Try it locally with `DOMAIN=localhost docker compose up -d` and `curl -k https://localhost` (Caddy's own CA).
+
 The app server (`apps/server`) applies `supabase/migrations` on start (each once, recorded in `accords_migrations`), makes its session secret on first start, serves `apps/web/dist` and the JSON API under `/api/`. The dev override also restarts the server when `apps/server` changes and publishes the database on `127.0.0.1:5432`. The game service talks to the server's game API (see The game service), and the server resolves Phases and sends push notifications itself (see Resolving Phases, Installing and notifications).
 
 ## Commands (run from the repo root)
@@ -46,7 +48,7 @@ Names are fixed by `docs/setup.md`; no values are committed. Locally, put them i
 
 Browser (public, built into the bundle): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Web Push needs none: the server makes its key pair on first start (see Installing and notifications).
 
-App server (all optional): `VAPID_SUBJECT`, a `mailto:` or `https:` contact for push services (default `mailto:operator@example.com`).
+App server (all optional): `DOMAIN` (HTTPS through the bundled proxy, see above), `VAPID_SUBJECT`, a `mailto:` or `https:` contact for push services (default `https://$DOMAIN`, else `mailto:operator@example.com`).
 
 `JOIN_CODE`: new accounts (password or Google) need this code. `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: turn on "Sign in with Google"; the Operator registers the redirect URI `https://<domain>/api/google/callback` on a Web application OAuth client in Google Cloud. `GOOGLE_AUTH_URL` and `GOOGLE_TOKEN_URL` exist only so tests can stand in for Google.
 

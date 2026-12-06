@@ -1,13 +1,21 @@
-# The Accords. Start with `docker compose up -d` and open http://localhost:8080.
+# The Accords. Download this file, run `docker compose up -d` and open http://localhost:8080.
+# Optional settings go in a `.env` file next to it, one NAME=value per line (see each below).
+# For HTTPS, point a domain at this machine, open ports 80 and 443 and put DOMAIN=your.domain in
+# `.env`: a bundled Caddy proxy then serves https://your.domain with an automatic certificate.
+# Upgrade: `docker compose pull && docker compose up -d`.
 services:
   app:
+    image: ghcr.io/corbui317/the-accords:latest
+    # Developers: `docker compose up --build` builds this image from the code instead.
     build: .
     restart: unless-stopped
     ports:
       - '${PORT:-8080}:8080'
     environment:
       DATABASE_URL: postgres://postgres:accords@db:5432/accords
-      # Optional: a mailto: or https: address push services may use to reach you.
+      DOMAIN: ${DOMAIN:-}
+      # Optional: a mailto: or https: address push services may use to reach you (default
+      # https://DOMAIN).
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Optional: new accounts need this code (tell your friends).
       JOIN_CODE: ${JOIN_CODE:-}
@@ -18,6 +26,22 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # HTTPS for DOMAIN. Without DOMAIN it does not run (0 replicas) and takes no ports.
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    deploy:
+      replicas: 0${DOMAIN:+1}
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to app:8080
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy:/data
+    depends_on:
+      - app
 
   db:
     image: postgres:17-alpine
@@ -36,3 +60,4 @@ services:
 
 volumes:
   db:
+  caddy:
