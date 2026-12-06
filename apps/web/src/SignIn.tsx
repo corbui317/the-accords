@@ -7,16 +7,50 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [creating, setCreating] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  // Set once the server says this Player has two-factor on.
+  const [code, setCode] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
     try {
-      onSignedIn(await api<Me>('POST', creating ? 'sign-up' : 'sign-in', { username, password }));
+      const answer = await api<Me | { codeNeeded: true }>(
+        'POST',
+        creating ? 'sign-up' : 'sign-in',
+        { username, password, ...(code === null ? {} : { code }) },
+      );
+      if ('codeNeeded' in answer) setCode('');
+      else onSignedIn(answer);
     } catch (err) {
       setError((err as Error).message);
     }
+  }
+
+  if (code !== null) {
+    return (
+      <main>
+        <h1>The Accords</h1>
+        <h2>Enter your code</h2>
+        <form onSubmit={submit}>
+          <label>
+            Code
+            <input
+              required
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
+          <button type="submit">Verify</button>
+        </form>
+        <p>Open your authenticator app for the six-digit code.</p>
+        {error && <p role="alert">{error}</p>}
+      </main>
+    );
   }
 
   return (

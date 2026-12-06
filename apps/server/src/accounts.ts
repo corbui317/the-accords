@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { pool, transaction } from './db.ts';
+import { codeStep, isTotpSecret } from './totp.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -63,14 +64,21 @@ export async function signUp(username: unknown, password: unknown): Promise<Acco
   }
 }
 
-export async function signIn(username: unknown, password: unknown): Promise<Account> {
+// A Player with two-factor on must also send the code from their authenticator app; without one
+// they are told a code is needed (and get no session).
+export async function signIn(
+  username: unknown,
+  password: unknown,
+  code: unknown,
+): Promise<Account | 'code needed'> {
   const name = String(username ?? '')
     .trim()
     .toLowerCase();
-  const { rows } = await pool.query<{ id: string; password_hash: string }>(
-    'select id, password_hash from public.accounts where username = $1',
-    [name],
-  );
+  const { rows } = await pool.query<{
+    id: string;
+    password_hash: string;
+    totp_secret: string | null;
+  }>('select id, password_hash, totp_secret from public.accounts where username = $1', [name]);
   const row = rows[0];
   if (
     !row ||
@@ -79,7 +87,57 @@ export async function signIn(username: unknown, password: unknown): Promise<Acco
   ) {
     throw new AccountError('Wrong username or password');
   }
+  if (row.totp_secret) {
+    if (code === undefined || code === '') return 'code needed';
+    await useCode(row.id, row.totp_secret, code);
+  }
   return { id: row.id, username: name };
+}
+
+// Wrong codes in a row per account; after five, codes are refused for five minutes, so a code
+// cannot be guessed by trying them all.
+const wrongCodes = new Map<string, { count: number; until: number }>();
+
+// Accepts a code once: its step must be later than the last step accepted for the account.
+async function useCode(accountId: string, secret: string, code: unknown): Promise<void> {
+  const wrong = wrongCodes.get(accountId);
+  if (wrong && wrong.until > Date.now()) {
+    throw new AccountError('Too many wrong codes. Try again in a few minutes');
+  }
+  const step = codeStep(secret, code);
+  const used =
+    step !== null &&
+    (
+      await pool.query(
+        `update public.accounts set totp_last_step = $2
+         where id = $1 and (totp_last_step is null or totp_last_step < $2)`,
+        [accountId, step],
+      )
+    ).rowCount;
+  if (!used) {
+    const count = (wrong?.count ?? 0) + 1;
+    wrongCodes.set(accountId, { count, until: count >= 5 ? Date.now() + 300_000 : 0 });
+    throw new AccountError('Wrong code');
+  }
+  wrongCodes.delete(accountId);
+}
+
+// Turns two-factor on once the Player has shown their app makes the right codes for the secret.
+export async function addTwoFactor(accountId: string, secret: unknown, code: unknown) {
+  if (!isTotpSecret(secret)) throw new AccountError('Start again: that secret is not valid');
+  const step = codeStep(secret, code);
+  if (step === null) throw new AccountError('Wrong code');
+  await pool.query(
+    'update public.accounts set totp_secret = $2, totp_last_step = $3 where id = $1',
+    [accountId, secret, step],
+  );
+}
+
+export async function removeTwoFactor(accountId: string) {
+  await pool.query(
+    'update public.accounts set totp_secret = null, totp_last_step = null where id = $1',
+    [accountId],
+  );
 }
 
 // The session cookie: the account id and when it was issued, signed with the server's secret.

@@ -19,7 +19,7 @@ export type TestPlayer = {
   service: ReturnType<typeof gameService>;
 };
 
-const password = 'test-password-1234';
+export const password = 'test-password-1234';
 
 // The API with a given session cookie, or none (a signed-out visitor).
 export function apiClient(cookie?: string): Api {
@@ -36,6 +36,17 @@ export function apiClient(cookie?: string): Api {
     if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}`);
     return data as T;
   };
+}
+
+// Signs in through the API: what it answered and the session cookie it set, if any.
+export async function signIn(body: { username: string; password: string; code?: string }) {
+  const res = await fetch(`${baseUrl}/api/sign-in`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const cookie = res.headers.get('set-cookie')?.split(';')[0];
+  return { status: res.status, data: await res.json(), cookie };
 }
 
 export function anonymousClient(): Api {

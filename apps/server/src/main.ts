@@ -5,7 +5,9 @@ import { extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AccountError,
+  addTwoFactor,
   clearedSessionCookieHeader,
+  removeTwoFactor,
   sessionAccountId,
   sessionCookie,
   sessionCookieHeader,
@@ -18,6 +20,7 @@ import { startBackground } from './background.ts';
 import { asPlayer, migrate, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { vapidKeys } from './notify.ts';
+import { newTotpSecret, totpUri } from './totp.ts';
 
 const port = Number(process.env.PORT ?? 8080);
 const webDir = fileURLToPath(new URL('../../web/dist/', import.meta.url));
@@ -36,11 +39,12 @@ const secret = await serverSecret('session');
 const { publicKey: pushKey } = await vapidKeys();
 startBackground();
 
-type Me = { id: string; username: string; displayName: string };
+type Me = { id: string; username: string; displayName: string; twoFactor: boolean };
 
 async function me(accountId: string): Promise<Me | null> {
   const { rows } = await pool.query<Me>(
-    `select a.id, a.username, p.display_name as "displayName"
+    `select a.id, a.username, p.display_name as "displayName",
+       a.totp_secret is not null as "twoFactor"
      from public.accounts a join public.profiles p on p.id = a.id
      where a.id = $1`,
     [accountId],
@@ -82,11 +86,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   const secure = req.headers['x-forwarded-proto'] === 'https';
 
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
-    const { username, password } = await body(req);
+    const { username, password, code } = await body(req);
     const account =
       route === 'POST /api/sign-up'
         ? await signUp(username, password)
-        : await signIn(username, password);
+        : await signIn(username, password, code);
+    if (account === 'code needed') return json(res, 200, { codeNeeded: true });
     const token = sessionToken(secret, account.id);
     return json(res, 200, await me(account.id), {
       'set-cookie': sessionCookieHeader(token, secure),
@@ -112,6 +117,20 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       db.query('update public.profiles set display_name = $1 where id = auth.uid()', [displayName]),
     );
     return json(res, 200, { ...player, displayName });
+  }
+  // Two-factor: a new secret to show (nothing is stored until a code from it is confirmed).
+  if (route === 'POST /api/two-factor/new') {
+    const secret = newTotpSecret();
+    return json(res, 200, { secret, uri: totpUri(secret, player.username) });
+  }
+  if (route === 'PUT /api/two-factor') {
+    const { secret, code } = await body(req);
+    await addTwoFactor(player.id, secret, code);
+    return json(res, 200, { ...player, twoFactor: true });
+  }
+  if (route === 'DELETE /api/two-factor') {
+    await removeTwoFactor(player.id);
+    return json(res, 200, { ...player, twoFactor: false });
   }
 
   const [, kind, name] = path.split('/').slice(1);
