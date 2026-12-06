@@ -31,6 +31,7 @@ test('a Player adds an authenticator app, signs in with password then code, and 
   await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page.getByText('Your authenticator app is on')).toBeVisible();
 
+  await page.getByLabel('Code').fill(totpCode(secret));
   await page.getByRole('button', { name: 'Remove authenticator app' }).click();
   await expect(page.getByText('Two-factor is off')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();

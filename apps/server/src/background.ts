@@ -31,19 +31,27 @@ function notify(): void {
   sendNotifications().catch(log('Sending notifications'));
 }
 
+let stopping = false;
+let listener: PoolClient | undefined;
+let retryTimer: NodeJS.Timeout | undefined;
+let tickTimer: NodeJS.Timeout | undefined;
+
 // Listens on its own connection, and connects again if it drops (the timer covers the gap).
 async function listen(): Promise<void> {
   let client: PoolClient | undefined;
   let failed = false;
   const retry = (err: Error) => {
-    if (failed) return;
+    if (failed || stopping) return;
     failed = true;
     log('Listening')(err);
+    if (listener === client) listener = undefined;
     client?.release(err);
-    setTimeout(listen, 5_000);
+    retryTimer = setTimeout(listen, 5_000);
   };
   try {
     client = await pool.connect();
+    if (stopping) return client.release();
+    listener = client;
     client.on('notification', ({ channel, payload }) => {
       if (channel === 'send_notifications') return notify();
       if (channel !== 'resolve_phase') return;
@@ -62,6 +70,18 @@ export function startBackground(): void {
     sweep().catch(log('Resolving'));
     notify();
   };
-  setInterval(tick, minute);
+  tickTimer = setInterval(tick, minute);
   tick();
+}
+
+// For shutting down: stops the timers and gives the listening connection back, so the pool can end.
+export async function stopBackground(): Promise<void> {
+  stopping = true;
+  clearInterval(tickTimer);
+  clearTimeout(retryTimer);
+  const client = listener;
+  listener = undefined;
+  if (!client) return;
+  await client.query('unlisten *').catch(() => {});
+  client.release(true);
 }

@@ -7,7 +7,6 @@ import type { Me } from './api';
 type Config = { joinCode: boolean; google: boolean };
 
 // Where a Google sign-in comes back with ?google=…: a code is needed, or it was refused.
-const googleReturn = new URLSearchParams(window.location.search).get('google');
 const googleErrors: Record<string, string> = {
   'join-code': 'New accounts need the join code from the Operator. Enter it, then sign in again.',
   failed: 'Google sign-in did not work. Try again.',
@@ -15,6 +14,10 @@ const googleErrors: Record<string, string> = {
 
 export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [config, setConfig] = useState<Config>({ joinCode: false, google: false });
+  // Read when the screen opens (and taken off the address below), so it applies only once.
+  const [googleReturn, setGoogleReturn] = useState(() =>
+    new URLSearchParams(window.location.search).get('google'),
+  );
   const [creating, setCreating] = useState(googleReturn === 'join-code');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -27,7 +30,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     api<Config>('GET', 'config')
       .then(setConfig)
       .catch(() => {});
-    if (googleReturn) window.history.replaceState(null, '', '/');
+    if (new URLSearchParams(window.location.search).has('google')) {
+      window.history.replaceState(null, '', '/');
+    }
   }, []);
 
   async function submit(e: FormEvent) {
@@ -73,6 +78,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         </form>
         <p>Open your authenticator app for the six-digit code.</p>
         {error && <p role="alert">{error}</p>}
+        <button
+          type="button"
+          onClick={() => {
+            setCode(null);
+            setGoogleReturn(null);
+            setError('');
+          }}
+        >
+          Back to sign in
+        </button>
       </main>
     );
   }

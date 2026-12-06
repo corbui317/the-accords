@@ -63,10 +63,15 @@ describe('two-factor', () => {
     expect(await ada.call('GET', 'session')).toMatchObject({ twoFactor: false });
   });
 
-  it('stops asking once the Player removes the app', async () => {
+  it('stops asking once the Player removes the app, which takes a current code', async () => {
     const ada = await newPlayer('Ada');
-    await addApp(ada);
-    await ada.call('DELETE', 'two-factor');
+    const secret = await addApp(ada);
+    await expect(ada.call('DELETE', 'two-factor', {})).rejects.toThrow('Wrong code');
+    await expect(ada.call('DELETE', 'two-factor', { code: '000000' })).rejects.toThrow(
+      'Wrong code',
+    );
+    expect(await ada.call('GET', 'session')).toMatchObject({ twoFactor: true });
+    await ada.call('DELETE', 'two-factor', { code: totpCode(secret) });
     const answer = await signIn({ username: ada.username, password });
     expect(answer.data).toMatchObject({ twoFactor: false });
     expect(answer.cookie).toBeTruthy();

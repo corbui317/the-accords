@@ -8,7 +8,9 @@ import {
   addTwoFactor,
   choosePassword,
   clearedSessionCookieHeader,
+  endSessions,
   googleAccount,
+  GuessError,
   JoinCodeError,
   removeTwoFactor,
   resetPassword,
@@ -23,11 +25,12 @@ import {
   unseal,
 } from './accounts.ts';
 import pg from 'pg';
-import { startBackground } from './background.ts';
+import { startBackground, stopBackground } from './background.ts';
 import { asPlayer, migrate, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { vapidKeys } from './notify.ts';
+import { Throttle } from './throttle.ts';
 import { newTotpSecret, totpUri } from './totp.ts';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -81,16 +84,36 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   if (!req.headers['content-type']?.startsWith('application/json')) {
     throw new AccountError('Send JSON');
   }
-  let text = '';
-  for await (const chunk of req) {
-    text += chunk;
-    if (text.length > 10_000) throw new AccountError('Too large');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > 10_000) throw new AccountError('Too large');
+    chunks.push(chunk);
   }
+  let data: unknown;
   try {
-    return JSON.parse(text) as Record<string, unknown>;
+    data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     throw new AccountError('Send JSON');
   }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new AccountError('Send a JSON object');
+  }
+  return data as Record<string, unknown>;
+}
+
+// Wrong passwords and join codes: five per username and fifty per address in 15 minutes, then
+// those are refused until the 15 minutes are up.
+const byUsername = new Throttle(5, 15 * 60_000);
+const byAddress = new Throttle(50, 15 * 60_000);
+
+// Behind the bundled proxy (DOMAIN set) the client's address is the one Caddy put last in
+// x-forwarded-for; otherwise it is the connection's.
+function clientAddress(req: IncomingMessage): string {
+  const forwarded = process.env.DOMAIN && req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string') return forwarded.split(',').pop()!.trim();
+  return req.socket.remoteAddress ?? '';
 }
 
 function json(res: ServerResponse, status: number, data: unknown, headers = {}): void {
@@ -150,10 +173,27 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   }
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
     const { username, password, code, joinCode } = await body(req);
-    const account =
-      route === 'POST /api/sign-up'
-        ? await signUp(username, password, joinCode)
-        : await signIn(username, password, code);
+    const name = String(username ?? '')
+      .trim()
+      .toLowerCase();
+    const address = clientAddress(req);
+    if (byUsername.blocked(name) || byAddress.blocked(address)) {
+      return json(res, 429, { error: 'Too many failed attempts. Try again in 15 minutes' });
+    }
+    let account;
+    try {
+      account =
+        route === 'POST /api/sign-up'
+          ? await signUp(username, password, joinCode)
+          : await signIn(username, password, code);
+    } catch (e) {
+      if (e instanceof GuessError) {
+        byUsername.failed(name);
+        byAddress.failed(address);
+      }
+      throw e;
+    }
+    byUsername.succeeded(name);
     if (account === 'code needed') return json(res, 200, { codeNeeded: true });
     const token = sessionToken(secret, account);
     return json(res, 200, await me(account.id), {
@@ -178,7 +218,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       ],
     });
   }
+  // Ends the session on the server too, by bumping the account's session version (which signs the
+  // Player out on every device).
   if (route === 'POST /api/sign-out') {
+    const session = sessionAccount(secret, cookie(req, sessionCookie));
+    if (session) await endSessions(session.id, session.version);
     return json(res, 200, {}, { 'set-cookie': clearedSessionCookieHeader() });
   }
   // The public half of the Web Push key pair, which the browser subscribes with.
@@ -230,7 +274,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     return json(res, 200, { ...player, twoFactor: true });
   }
   if (route === 'DELETE /api/two-factor') {
-    await removeTwoFactor(player.id);
+    await removeTwoFactor(player.id, (await body(req)).code);
     return json(res, 200, { ...player, twoFactor: false });
   }
 
@@ -249,9 +293,10 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
 
 // The built web app; any other path is a screen of the single-page app.
 async function web(res: ServerResponse, path: string): Promise<void> {
-  // path starts with '/', so normalize never climbs above webDir.
-  const file = normalize(decodeURIComponent(path));
   try {
+    // path starts with '/', so normalize never climbs above webDir. A malformed path (bad
+    // percent-encoding) throws, and gets the app like any other unknown path.
+    const file = normalize(decodeURIComponent(path));
     const data = await readFile(webDir + file);
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     res.end(data);
@@ -261,7 +306,7 @@ async function web(res: ServerResponse, path: string): Promise<void> {
   }
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://x').pathname;
   try {
     if (path.startsWith('/api/')) await api(req, res, path);
@@ -277,5 +322,11 @@ createServer(async (req, res) => {
 }).listen(port, () => console.log(`The Accords is running on port ${port}`));
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => pool.end().finally(() => process.exit(0)));
+  process.on(signal, () => {
+    server.close();
+    server.closeIdleConnections();
+    stopBackground()
+      .then(() => pool.end())
+      .finally(() => process.exit(0));
+  });
 }

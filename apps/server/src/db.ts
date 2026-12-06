@@ -7,6 +7,9 @@ export const pool = new pg.Pool({
   connectionString:
     process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres',
 });
+// An idle client losing its connection (the database restarting) is logged, not fatal: the pool
+// drops it and connects again when next asked.
+pool.on('error', (err) => console.error('Database connection error:', err.message));
 
 const compatSql = new URL('../sql/compat.sql', import.meta.url);
 const migrationsDir = new URL('../migrations/', import.meta.url);

@@ -4,7 +4,7 @@ import { api } from './api';
 import type { Me } from './api';
 
 // Optional two-factor: add an authenticator app (scan or type its secret, confirm with a code) or
-// remove it.
+// remove it (with a current code from it).
 export function Security({ me, onChange }: { me: Me; onChange: (me: Me) => void }) {
   const [adding, setAdding] = useState<{ secret: string; uri: string } | null>(null);
   const [code, setCode] = useState('');
@@ -28,18 +28,35 @@ export function Security({ me, onChange }: { me: Me; onChange: (me: Me) => void 
     });
   }
 
+  async function remove(e: FormEvent) {
+    e.preventDefault();
+    await run(async () => {
+      onChange(await api<Me>('DELETE', 'two-factor', { code }));
+      setCode('');
+    });
+  }
+
   return (
     <section aria-labelledby="security">
       <h2 id="security">Security</h2>
       {me.twoFactor ? (
         <>
           <p>Your authenticator app is on: sign-in asks for a code after your password.</p>
-          <button
-            type="button"
-            onClick={() => run(async () => onChange(await api<Me>('DELETE', 'two-factor')))}
-          >
-            Remove authenticator app
-          </button>
+          <p>To remove it, enter the code it shows now.</p>
+          <form onSubmit={remove}>
+            <label>
+              Code
+              <input
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            <button type="submit">Remove authenticator app</button>
+          </form>
         </>
       ) : adding ? (
         <>

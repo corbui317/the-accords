@@ -6,7 +6,9 @@ import { codeStep, isTotpSecret } from './totp.ts';
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
 export class AccountError extends Error {}
-export class JoinCodeError extends AccountError {}
+// A wrong password or join code: these count towards the sign-in throttle (see main.ts).
+export class GuessError extends AccountError {}
+export class JoinCodeError extends GuessError {}
 
 export type Account = { id: string; username: string; sessionVersion: number };
 
@@ -99,25 +101,8 @@ export async function googleAccount(
   email: unknown,
   joinCode: unknown,
 ): Promise<Account & { codeNeeded: boolean }> {
-  const { rows } = await pool.query<{
-    id: string;
-    username: string;
-    session_version: number;
-    code_needed: boolean;
-  }>(
-    `select id, username, session_version, totp_secret is not null as code_needed
-     from public.accounts where google_sub = $1`,
-    [sub],
-  );
-  const row = rows[0];
-  if (row) {
-    return {
-      id: row.id,
-      username: row.username,
-      sessionVersion: row.session_version,
-      codeNeeded: row.code_needed,
-    };
-  }
+  const existing = await googleLinked(sub);
+  if (existing) return existing;
   checkJoinCode(joinCode);
   const base = (
     String(email ?? '')
@@ -133,9 +118,34 @@ export async function googleAccount(
       return { ...(await createAccount(name, null, sub)), codeNeeded: false };
     } catch (e) {
       if (!(e instanceof AccountError)) throw e;
+      // Two callbacks for one Google account racing: the other one made it.
+      const made = await googleLinked(sub);
+      if (made) return made;
     }
   }
   throw new AccountError('Could not make a username. Try again');
+}
+
+async function googleLinked(sub: string): Promise<(Account & { codeNeeded: boolean }) | null> {
+  const { rows } = await pool.query<{
+    id: string;
+    username: string;
+    session_version: number;
+    code_needed: boolean;
+  }>(
+    `select id, username, session_version, totp_secret is not null as code_needed
+     from public.accounts where google_sub = $1`,
+    [sub],
+  );
+  const row = rows[0];
+  return row
+    ? {
+        id: row.id,
+        username: row.username,
+        sessionVersion: row.session_version,
+        codeNeeded: row.code_needed,
+      }
+    : null;
 }
 
 // The second step of a Google sign-in for a Player with two-factor on.
@@ -178,7 +188,7 @@ export async function signIn(
     typeof password !== 'string' ||
     !(await passwordMatches(password, row.password_hash))
   ) {
-    throw new AccountError('Wrong username or password');
+    throw new GuessError('Wrong username or password');
   }
   if (row.totp_secret) {
     if (code === undefined || code === '') return 'code needed';
@@ -191,12 +201,22 @@ export async function signIn(
 // cannot be guessed by trying them all.
 const wrongCodes = new Map<string, { count: number; until: number }>();
 
-// Accepts a code once: its step must be later than the last step accepted for the account.
-async function useCode(accountId: string, secret: string, code: unknown): Promise<void> {
+function refuseIfLocked(accountId: string): void {
   const wrong = wrongCodes.get(accountId);
   if (wrong && wrong.until > Date.now()) {
     throw new AccountError('Too many wrong codes. Try again in a few minutes');
   }
+}
+
+function wrongCode(accountId: string): never {
+  const count = (wrongCodes.get(accountId)?.count ?? 0) + 1;
+  wrongCodes.set(accountId, { count, until: count >= 5 ? Date.now() + 300_000 : 0 });
+  throw new AccountError('Wrong code');
+}
+
+// Accepts a code once: its step must be later than the last step accepted for the account.
+async function useCode(accountId: string, secret: string, code: unknown): Promise<void> {
+  refuseIfLocked(accountId);
   const step = codeStep(secret, code);
   const used =
     step !== null &&
@@ -207,11 +227,7 @@ async function useCode(accountId: string, secret: string, code: unknown): Promis
         [accountId, step],
       )
     ).rowCount;
-  if (!used) {
-    const count = (wrong?.count ?? 0) + 1;
-    wrongCodes.set(accountId, { count, until: count >= 5 ? Date.now() + 300_000 : 0 });
-    throw new AccountError('Wrong code');
-  }
+  if (!used) wrongCode(accountId);
   wrongCodes.delete(accountId);
 }
 
@@ -226,10 +242,30 @@ export async function addTwoFactor(accountId: string, secret: unknown, code: unk
   );
 }
 
-export async function removeTwoFactor(accountId: string) {
+// Turning two-factor off takes a current code from the app (any within the allowed drift: the
+// Player is signed in already), counted with the wrong codes at sign-in.
+export async function removeTwoFactor(accountId: string, code: unknown) {
+  const { rows } = await pool.query<{ totp_secret: string | null }>(
+    'select totp_secret from public.accounts where id = $1',
+    [accountId],
+  );
+  const secret = rows[0]?.totp_secret;
+  if (!secret) return;
+  refuseIfLocked(accountId);
+  if (codeStep(secret, code) === null) wrongCode(accountId);
+  wrongCodes.delete(accountId);
   await pool.query(
     'update public.accounts set totp_secret = null, totp_last_step = null where id = $1',
     [accountId],
+  );
+}
+
+// Ends every session of the account (sign-out), unless a later one ended them already.
+export async function endSessions(accountId: string, version: number): Promise<void> {
+  await pool.query(
+    `update public.accounts set session_version = session_version + 1
+     where id = $1 and session_version = $2`,
+    [accountId, version],
   );
 }
 
