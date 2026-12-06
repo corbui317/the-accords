@@ -1,6 +1,6 @@
 // The Supabase test helpers, kept only for the database tests that later tickets move to the app
-// server (resolution and retreats: #45, notifications: #46, second factor: #47, scheduler key:
-// #51). Those files are left out of `npm run test:db` (see vitest.db.config.ts). Use support.ts.
+// server (notifications: #46, second factor: #47, scheduler key: #51). Those files are left out
+// of `npm run test:db` (see vitest.db.config.ts). Use support.ts.
 
 import { createHmac, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';

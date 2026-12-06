@@ -11,7 +11,8 @@ export const pool = new pg.Pool({
 const compatSql = new URL('../sql/supabase-compat.sql', import.meta.url);
 const migrationsDir = new URL('../../../supabase/migrations/', import.meta.url);
 
-// The Supabase extensions the stand-ins in supabase-compat.sql replace.
+// The early migrations create Supabase's pg_cron and pg_net, which plain Postgres does not have
+// and nothing needs any more (the app server resolves Phases itself).
 const supabaseExtension = /^create extension if not exists (pg_cron|pg_net);$/gm;
 
 // Applies the Supabase stand-ins, then every migration not applied before, in order, each in its

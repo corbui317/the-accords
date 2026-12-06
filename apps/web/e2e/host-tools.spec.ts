@@ -8,7 +8,7 @@ async function openGameTab(page: Page) {
   if (await tab.isVisible()) await tab.click();
 }
 
-// Plays a Phase out as the scheduled job would once its Deadline has passed.
+// Plays a Phase out as the server's timer would once its Deadline has passed.
 async function resolveCurrentPhase(gameName: string) {
   const [game] = await adminSql<{ current_phase_id: string }>(
     `select current_phase_id from public.games where name = '${gameName}'`,

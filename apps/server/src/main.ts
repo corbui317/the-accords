@@ -14,6 +14,7 @@ import {
   signUp,
 } from './accounts.ts';
 import pg from 'pg';
+import { startBackground } from './background.ts';
 import { asPlayer, migrate, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 
@@ -31,6 +32,7 @@ const types: Record<string, string> = {
 
 await migrate();
 const secret = await serverSecret('session');
+startBackground();
 
 type Me = { id: string; username: string; displayName: string };
 

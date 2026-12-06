@@ -96,8 +96,10 @@ describe('pause and resume', () => {
 
     await t.ada.service.setPaused(t.gameId, false);
     expect((await t.bo.service.getGame(t.gameId))?.paused).toBe(false);
+    // Resuming wakes the server's resolver, which may get there before resolveNow.
     await passDeadline(t.phaseId);
-    expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);
+    await resolveNow(t.phaseId);
+    expect((await t.bo.service.getGame(t.gameId))?.current_phase_id).not.toBe(t.phaseId);
   });
 
   it('puts the Deadline back by the length of the pause', async () => {

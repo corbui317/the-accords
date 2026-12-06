@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { adjudicate, parseOrder } from '@accords/engine';
 import { europe } from '@accords/maps';
 import type { GameState } from '@accords/engine';
-import { admin, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './legacy-supabase';
+import { adminSql, inviteCode, newPlayer, passDeadline, resolveNow, waitFor } from './support';
 
 const england = (text: string) => parseOrder(text, 'england');
+// A JSON value as an SQL literal for adminSql.
+const json = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
 const france = (text: string) => parseOrder(text, 'france');
 
 // A started Game: Ada is England, Bo is France, Cy is Germany; the other Nations are in Civil
@@ -115,16 +117,16 @@ describe('resolving a Phase at its Deadline', () => {
   });
 
   it('does not resolve a paused Game, and resolves it once play resumes', async () => {
-    await admin().from('games').update({ paused: true }).eq('id', t.gameId);
+    await adminSql(`update public.games set paused = true where id = '${t.gameId}'`);
     await passDeadline(t.phaseId);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: false, reason: 'Game paused' }]);
     expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
-    // The unscoped sweep (what the scheduled job does) must skip it too. It also sweeps Games of
+    // The unscoped sweep (what the server's timer does) must skip it too. It also sweeps Games of
     // other test files running in parallel, so look at this Game's Phase, not at all outcomes.
     await resolveNow();
     expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
 
-    await admin().from('games').update({ paused: false }).eq('id', t.gameId);
+    await adminSql(`update public.games set paused = false where id = '${t.gameId}'`);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);
   });
 
@@ -137,17 +139,15 @@ describe('resolving a Phase at its Deadline', () => {
   });
 
   it('rejects callers that are not the server', async () => {
-    // Who may call the function (no key, wrong key, a Player, the publishable key) is tested for
-    // both scheduled functions in scheduler-key.test.ts.
     await expect(
-      t.ada.client.rpc('resolve_phase', {
+      t.ada.call('POST', 'rpc/resolve_phase', {
         p_phase: t.phaseId,
         p_results: {},
         p_next_state: {},
         p_played: [],
         p_missed: [],
       }),
-    ).resolves.toMatchObject({ error: expect.anything() });
+    ).rejects.toThrow('No such function');
     expect((await state(t, t.phaseId))?.resolved_at).toBeNull();
   });
 });
@@ -184,22 +184,25 @@ describe('resolving early', () => {
   });
 });
 
-describe('the scheduled job', () => {
-  it('is set up to run every minute', async () => {
-    const { data, error } = await admin().rpc('scheduler_status');
-    expect(error).toBeNull();
-    expect(data).toEqual([expect.objectContaining({ schedule: '* * * * *', active: true })]);
-  });
+describe('the server on its own', () => {
+  it('resolves a Phase within a minute of its Deadline, with nothing else to wake it', async () => {
+    const t = await startedGame();
+    await passDeadline(t.phaseId);
+    await waitFor(
+      'the timer to resolve the Phase',
+      async () => !!(await state(t, t.phaseId))?.resolved_at,
+      65_000,
+    );
+  }, 75_000);
 
-  it('resolves every Phase past its Deadline when it runs', async () => {
+  it('resolves every Phase past its Deadline when the database asks', async () => {
     const a = await startedGame();
     const b = await startedGame();
     const open = await startedGame();
     await passDeadline(a.phaseId);
     await passDeadline(b.phaseId);
-    // What the job runs every minute:
-    const { error } = await admin().rpc('poke_resolver');
-    expect(error).toBeNull();
+    // A NOTIFY with no Phase: look at every open Phase.
+    await adminSql('select public.poke_resolver()');
     await waitFor('both late Phases to resolve', async () => {
       const done = await Promise.all([a, b].map((g) => state(g, g.phaseId)));
       return done.every((p) => p?.resolved_at) && true;
@@ -222,10 +225,10 @@ describe('after the Phase', () => {
         centers.map((c, i) => [c, i < 18 ? 'england' : (start.supplyCenters[c] as string)]),
       ),
     };
-    await admin()
-      .from('phases')
-      .update({ state_before: nearlyWon, season: 'autumn' })
-      .eq('id', t.phaseId);
+    await adminSql(
+      `update public.phases set state_before = ${json(nearlyWon)}, season = 'autumn'
+       where id = '${t.phaseId}'`,
+    );
     await passDeadline(t.phaseId);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);
 
@@ -246,23 +249,19 @@ describe('a Phase nobody with a Player has anything to order in', () => {
     const t = await startedGame();
     // Winter: only Russia (Civil Disorder) owes a build; England, France and Germany are level.
     const open = (await state(t, t.phaseId))!.state_before as GameState;
-    const { error } = await admin()
-      .from('phases')
-      .update({
-        kind: 'adjustments',
-        season: 'winter',
-        state_before: {
-          ...open,
-          phase: 'adjustments',
-          season: 'winter',
-          units: open.units.filter((u) => !(u.nation === 'russia' && u.province === 'war')),
-        },
-      })
-      .eq('id', t.phaseId);
-    if (error) throw error;
+    const winter = {
+      ...open,
+      phase: 'adjustments',
+      season: 'winter',
+      units: open.units.filter((u) => !(u.nation === 'russia' && u.province === 'war')),
+    };
+    await adminSql(
+      `update public.phases set kind = 'adjustments', season = 'winter',
+         state_before = ${json(winter)} where id = '${t.phaseId}'`,
+    );
 
-    const { data: candidates } = await admin().rpc('candidate_phases');
-    expect(candidates).toContain(t.phaseId);
+    const candidates = await adminSql<{ id: string }>('select public.candidate_phases() as id');
+    expect(candidates.map((c) => c.id)).toContain(t.phaseId);
     expect(await resolveNow(t.phaseId)).toMatchObject([{ resolved: true }]);
     const game = await t.ada.service.getGame(t.gameId);
     expect(game?.current_phase_id).not.toBe(t.phaseId);
@@ -270,27 +269,26 @@ describe('a Phase nobody with a Player has anything to order in', () => {
 });
 
 describe('storing a result decided on stale information (review)', () => {
-  // What the Edge Function does: read, adjudicate, then commit with what it read.
+  // What the server does: read, adjudicate, then commit with what it read.
   async function decided(t: T) {
-    const { data: phase } = await admin().from('phases').select().eq('id', t.phaseId).single();
-    const { data: orders } = await admin().from('orders').select().eq('phase_id', t.phaseId);
-    const { results, nextState } = adjudicate(europe, phase.state_before, []);
-    const stamps = (orders ?? []).map((o) => o.updated_at as string).sort();
-    return {
-      p_phase: t.phaseId,
-      p_results: results,
-      p_next_state: nextState,
-      p_played: [],
-      p_missed: [],
-      p_deadline: phase.deadline as string,
-      p_orders_count: stamps.length,
-      p_orders_seen: stamps.length ? stamps[stamps.length - 1] : null,
-    };
+    const [phase] = await adminSql<{ state_before: GameState; deadline: string }>(
+      `select state_before, deadline::text from public.phases where id = '${t.phaseId}'`,
+    );
+    const stamps = (
+      await adminSql<{ updated_at: string }>(
+        `select updated_at::text from public.orders where phase_id = '${t.phaseId}'`,
+      )
+    )
+      .map((o) => o.updated_at)
+      .sort();
+    const { results, nextState } = adjudicate(europe, phase!.state_before, []);
+    const seen = stamps.length ? `'${stamps[stamps.length - 1]}'` : 'null';
+    return `select public.resolve_phase('${t.phaseId}', ${json(results)}, ${json(nextState)},
+      '{}', '{}', '${phase!.deadline}', ${stamps.length}, ${seen}) as next`;
   }
-  const commit = async (args: object) => {
-    const { data, error } = await admin().rpc('resolve_phase', args);
-    if (error) throw error;
-    return data as string | null;
+  const commit = async (call: string) => {
+    const [row] = await adminSql<{ next: string | null }>(call);
+    return row!.next;
   };
 
   it('commits when nothing changed since it was read', async () => {

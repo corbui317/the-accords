@@ -1,22 +1,16 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { localSupabase } from './support/local-supabase';
-import { testSignIn, uniqueEmail } from './support/sign-in';
+import { adminSql } from '../test/support';
+import { signUpNamed } from './support/sign-in';
 import { tapProvince } from './support/tap';
 
 type Unit = { nation: string; type: 'army' | 'fleet'; province: string };
 type State = Record<string, unknown> & { units: Unit[]; supplyCenters: Record<string, string> };
 
-async function signedInWithName(page: Page, baseURL: string | undefined, name: string) {
-  await testSignIn(page, uniqueEmail(name.toLowerCase()), baseURL);
-  await page.getByLabel('Display name').fill(name);
-  await page.getByRole('button', { name: 'Save name' }).click();
-}
-
 // England (the Host, on `host`) and France (on `friend`) in a started pick-Nation Game.
 async function startedGame(browser: import('@playwright/test').Browser, baseURL?: string) {
   const host = await (await browser.newContext()).newPage();
-  await signedInWithName(host, baseURL, 'Hostc');
+  await signUpNamed(host, 'Hostc');
   await host.getByRole('link', { name: 'Create a Game' }).click();
   await host.getByLabel('Game name').fill('Winter night');
   await host.getByLabel('Nations').selectOption('pick');
@@ -26,7 +20,7 @@ async function startedGame(browser: import('@playwright/test').Browser, baseURL?
   const link = await host.getByLabel('Invite link').inputValue();
   const friend = await (await browser.newContext()).newPage();
   await friend.goto(new URL(new URL(link).pathname, baseURL).toString());
-  await signedInWithName(friend, baseURL, 'Friendc');
+  await signUpNamed(friend, 'Friendc');
   await friend.getByRole('button', { name: 'Join Game' }).click();
   await friend.getByRole('button', { name: 'Claim France' }).click();
   await host.getByRole('button', { name: 'Start Game' }).click();
@@ -40,24 +34,16 @@ async function setPosition(
   kind: 'retreats' | 'adjustments',
   change: (state: State) => Partial<State>,
 ) {
-  const { url, secretKey } = localSupabase();
-  const headers = {
-    apikey: secretKey,
-    'Content-Type': 'application/json',
-  };
-  const got = await fetch(`${url}/rest/v1/phases?game_id=eq.${gameId}&select=id,state_before`, {
-    headers,
-  });
-  const [phase] = (await got.json()) as { id: string; state_before: State }[];
+  const [phase] = await adminSql<{ id: string; state_before: State }>(
+    `select id, state_before from public.phases where game_id = '${gameId}'`,
+  );
   if (!phase) throw new Error('No Phase');
   const season = kind === 'adjustments' ? 'winter' : 'autumn';
   const state = { ...phase.state_before, ...change(phase.state_before), phase: kind, season };
-  const res = await fetch(`${url}/rest/v1/phases?id=eq.${phase.id}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ kind, season, state_before: state }),
-  });
-  expect(res.ok).toBe(true);
+  await adminSql(
+    `update public.phases set kind = '${kind}', season = '${season}',
+       state_before = '${JSON.stringify(state).replaceAll("'", "''")}' where id = '${phase.id}'`,
+  );
 }
 
 const given = (page: Page) => page.getByRole('list', { name: 'Orders given' });

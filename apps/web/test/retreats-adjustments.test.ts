@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { GameState, Order } from '@accords/engine';
-import { admin, inviteCode, newPlayer } from './legacy-supabase';
-import { localSupabase } from '../e2e/support/local-supabase';
+import { adminSql, inviteCode, newPlayer, resolveNow, waitFor } from './support';
 
 // Retreat and Winter adjustment Phases. A started Game (Ada England, Bo France) is moved into
 // the position under test by rewriting its current Phase, then Orders go through the real
-// save-orders function, so the server's rejections are what Players would meet.
+// server, so the server's rejections are what Players would meet.
 
 const ref = (type: 'army' | 'fleet', province: string, coast?: string) =>
   coast ? { type, province, coast } : { type, province };
@@ -56,15 +55,11 @@ async function setPosition(
   state: Partial<GameState>,
 ) {
   const season = kind === 'adjustments' ? 'winter' : 'autumn';
-  const { error } = await admin()
-    .from('phases')
-    .update({
-      kind,
-      season,
-      state_before: { ...t.opening, ...state, phase: kind, season },
-    })
-    .eq('id', t.phaseId);
-  if (error) throw error;
+  const position = JSON.stringify({ ...t.opening, ...state, phase: kind, season });
+  await adminSql(
+    `update public.phases set kind = '${kind}', season = '${season}',
+       state_before = '${position.replaceAll("'", "''")}' where id = '${t.phaseId}'`,
+  );
 }
 
 const without = (t: T, nation: string, ...provinces: string[]) =>
@@ -242,18 +237,13 @@ describe('Winter adjustment Phase', () => {
   });
 });
 
-// Submitting wakes the resolver, so the Phase may already be resolved; poke it too and wait.
+// Submitting wakes the resolver, so the Phase may already be resolved; resolve it too and wait.
 async function resolvePhase(phaseId: string) {
-  const { url, secretKey } = localSupabase();
-  await fetch(`${url}/functions/v1/resolve-phases`, {
-    method: 'POST',
-    headers: { apikey: secretKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phase_id: phaseId }),
+  await resolveNow(phaseId);
+  await waitFor('the Phase to resolve', async () => {
+    const [phase] = await adminSql<{ resolved_at: string | null }>(
+      `select resolved_at from public.phases where id = '${phaseId}'`,
+    );
+    return !!phase?.resolved_at;
   });
-  for (let i = 0; i < 60; i++) {
-    const { data } = await admin().from('phases').select('resolved_at').eq('id', phaseId).single();
-    if (data?.resolved_at) return;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error('The Phase was not resolved');
 }

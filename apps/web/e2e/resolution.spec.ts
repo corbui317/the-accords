@@ -1,12 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { testSignIn, uniqueEmail } from './support/sign-in';
-
-async function signedInWithName(page: Page, baseURL: string | undefined, name: string) {
-  await testSignIn(page, uniqueEmail(name.toLowerCase()), baseURL);
-  await page.getByLabel('Display name').fill(name);
-  await page.getByRole('button', { name: 'Save name' }).click();
-}
+import { signUpNamed } from './support/sign-in';
 
 async function openGameTab(page: Page) {
   const tab = page.getByRole('tab', { name: 'Game' });
@@ -17,8 +11,10 @@ test('when both Players submit, the Phase resolves and both see the new Phase wi
   browser,
   baseURL,
 }) => {
+  // Two waits for the 15 second refresh.
+  test.setTimeout(60_000);
   const hostPage = await (await browser.newContext()).newPage();
-  await signedInWithName(hostPage, baseURL, 'Hostb');
+  await signUpNamed(hostPage, 'Hostb');
   await hostPage.getByRole('link', { name: 'Create a Game' }).click();
   await hostPage.getByLabel('Game name').fill('Resolve night');
   await hostPage.getByLabel('Nations').selectOption('pick');
@@ -29,13 +25,14 @@ test('when both Players submit, the Phase resolves and both see the new Phase wi
 
   const friendPage = await (await browser.newContext()).newPage();
   await friendPage.goto(new URL(new URL(link).pathname, baseURL).toString());
-  await signedInWithName(friendPage, baseURL, 'Friendb');
+  await signUpNamed(friendPage, 'Friendb');
   await friendPage.getByRole('button', { name: 'Join Game' }).click();
   await friendPage.getByRole('button', { name: 'Claim France' }).click();
   await hostPage.getByRole('button', { name: 'Start Game' }).click();
 
   for (const page of [hostPage, friendPage]) {
-    await expect(page.getByTestId('board')).toBeVisible();
+    // The friend's lobby picks up the start with its 15 second refresh.
+    await expect(page.getByTestId('board')).toBeVisible({ timeout: 20_000 });
     await openGameTab(page);
     await expect(page.getByText('Spring 1901, orders Phase.')).toBeVisible();
     // The countdown names the time zone the browser is in.
@@ -49,7 +46,7 @@ test('when both Players submit, the Phase resolves and both see the new Phase wi
 
   await friendPage.getByRole('button', { name: 'Submit Orders' }).click();
 
-  // No reloads from here: the server resolves and Realtime brings the new Phase to both.
+  // No reloads from here: the server resolves and the 15 second refresh brings the new Phase.
   for (const page of [hostPage, friendPage]) {
     await expect(page.getByText('Autumn 1901, orders Phase.')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('button', { name: 'Submit Orders' })).toBeVisible();

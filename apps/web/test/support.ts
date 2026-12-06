@@ -86,7 +86,7 @@ export async function passDeadline(phaseId: string) {
   );
 }
 
-// Resolves what is ready now, as the server's Phase timer will (ticket #45).
+// Resolves what is ready now, as the server's minute timer does.
 export async function resolveNow(phaseId?: string) {
   const { stdout } = await run(
     'docker',

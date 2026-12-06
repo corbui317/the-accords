@@ -462,10 +462,9 @@
     },
   },
 
-  // Called by the database with a secret key on `apikey`, which they check themselves
-  // (_shared/keys.ts). Saving Orders moved to the app server (apps/server/src/game.ts).
+  // Called by the database with a secret key on `apikey`, which it checks itself
+  // (_shared/keys.ts). Saving Orders and resolving Phases moved to the app server (apps/server).
   "functions": {
-    "resolve-phases": { "verify_jwt": false },
     "send-notifications": { "verify_jwt": false },
   },
 

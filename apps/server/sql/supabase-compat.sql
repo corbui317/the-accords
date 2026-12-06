@@ -40,8 +40,9 @@ language sql stable as $$
   select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
 $$;
 
--- Supabase-only pieces, stubbed until the migration that removes them (ticket #45): the scheduled
--- jobs are recorded but never run, HTTP calls do nothing, and Vault is empty. The runner skips the
+-- What the early migrations still call on a new database: they schedule jobs with pg_cron
+-- (recorded here, never run; 20260118000000_resolve_in_app.sql removes them, and the app server
+-- resolves Phases itself) and add tables to Supabase's Realtime publication. The runner skips their
 -- `create extension` lines for pg_cron and pg_net.
 create schema if not exists cron;
 create table if not exists cron.job (
@@ -57,19 +58,6 @@ language sql as $$
   on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
   returning jobid
 $$;
-
-create schema if not exists net;
-create or replace function net.http_post(
-  url text,
-  body jsonb default '{}',
-  params jsonb default '{}',
-  headers jsonb default '{}',
-  timeout_milliseconds integer default 5000
-) returns bigint
-language sql as $$ select null::bigint $$;
-
-create schema if not exists vault;
-create table if not exists vault.decrypted_secrets (name text primary key, decrypted_secret text);
 
 do $$
 begin

@@ -8,8 +8,6 @@
   "include": ["src", "e2e", "test", "*.ts"],
   "exclude": [
     "test/legacy-supabase.ts",
-    "test/resolution.test.ts",
-    "test/retreats-adjustments.test.ts",
     "test/notifications.test.ts",
     "test/second-factor.test.ts",
     "test/scheduler-key.test.ts"
