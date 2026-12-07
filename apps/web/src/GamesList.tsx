@@ -25,7 +25,7 @@ export function GamesList() {
       {list?.length === 0 && <p>You are not in any Games yet.</p>}
       <ul aria-label="Games">
         {list?.map((g) => (
-          <li key={g.id}>
+          <li key={g.id} className="card">
             <Link to={`/games/${g.id}`}>{g.name}</Link> — {statusText[g.status]}
           </li>
         ))}

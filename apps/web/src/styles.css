@@ -62,9 +62,36 @@ button:disabled {
   opacity: 0.55;
   cursor: default;
 }
+
+/* Cards lift a little when tapped. */
+.card {
+  list-style: none;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid #0002;
+  border-radius: 0.4rem;
+  box-shadow: 0 1px 2px #0003;
+  transition:
+    transform 120ms,
+    box-shadow 120ms;
+}
+.card:active {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 10px #0004;
+}
+
+/* Units slide to their new Provinces. */
+.board [data-unit] {
+  transition: transform 700ms ease-in-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  button {
+  button,
+  .card,
+  .board [data-unit] {
     transition: none;
+  }
+  .card:active {
+    transform: none;
   }
 }
 

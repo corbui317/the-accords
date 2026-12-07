@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { GameState, MapData, Unit } from '@accords/engine';
 import { europeArt } from '@accords/maps';
 import type { MapArt } from '@accords/maps';
@@ -25,6 +25,47 @@ const phoneQuery = '(max-width: 899px)';
 
 export function unitAnchor(art: MapArt, unit: Unit) {
   return (unit.coast && art.units[`${unit.province}/${unit.coast}`]) || art.units[unit.province];
+}
+
+/**
+ * Gives each Unit an id that survives a move, so the same drawing slides instead of being redrawn.
+ * A Unit that stays keeps its id; a mover takes the id of the nearest unclaimed Unit of its
+ * Nation and type from the last state.
+ * shortcut: nearest by distance on the Map, so two lookalike Units that cross may swap ids; the
+ * pair then slides crossed, but both still end in the right Provinces.
+ */
+function useUnitIds(art: MapArt, units: Unit[]) {
+  const last = useRef<{ id: number; unit: Unit }[]>([]);
+  const next = useRef(0);
+  const free = [...last.current];
+  const ids: (number | undefined)[] = units.map(() => undefined);
+  const claim = (i: number, j: number) => {
+    ids[i] = (free[j] as { id: number }).id;
+    free.splice(j, 1);
+  };
+  units.forEach((u, i) => {
+    const j = free.findIndex(
+      (f) => f.unit.province === u.province && f.unit.nation === u.nation && f.unit.type === u.type,
+    );
+    if (j >= 0) claim(i, j);
+  });
+  units.forEach((u, i) => {
+    if (ids[i] !== undefined) return;
+    const at = unitAnchor(art, u);
+    let best = -1;
+    let bestDistance = Infinity;
+    free.forEach((f, j) => {
+      const from = unitAnchor(art, f.unit);
+      if (!at || !from || f.unit.nation !== u.nation || f.unit.type !== u.type) return;
+      const d = (at.x - from.x) ** 2 + (at.y - from.y) ** 2;
+      if (d < bestDistance) [best, bestDistance] = [j, d];
+    });
+    if (best >= 0) claim(i, best);
+    else ids[i] = next.current++;
+  });
+  const result = ids as number[];
+  last.current = units.map((unit, i) => ({ id: result[i] as number, unit }));
+  return result;
 }
 
 export type Highlight = 'mine' | 'selected' | 'target' | 'picked' | 'dislodged' | 'standoff';
@@ -65,6 +106,7 @@ export function Board({
   /** Called with the Province id when a Province is tapped. */
   onTap?: ((province: string) => void) | undefined;
 }) {
+  const unitIds = useUnitIds(art, state.units);
   const [zoom, setZoom] = useState(() => (window.matchMedia(phoneQuery).matches ? 2 : 1));
   const color = new Map(map.nations.map((n) => [n.id, n.color]));
   const nationName = new Map(map.nations.map((n) => [n.id, n.name]));
@@ -236,25 +278,29 @@ export function Board({
                 </g>
               );
             })}
-            {state.units.map((u) => {
-              const at = unitAnchor(art, u);
-              if (!at) return null;
-              const fill = color.get(u.nation) ?? '#888';
-              const where = provinces.get(u.province)?.name ?? u.province;
-              return (
-                <g
-                  key={`${u.province}-${u.type}`}
-                  transform={`translate(${at.x} ${at.y})`}
-                  data-unit={u.province}
-                  data-nation={u.nation}
-                  data-type={u.type}
-                  role="img"
-                  aria-label={`${nationName.get(u.nation)} ${u.type === 'army' ? 'Army' : 'Fleet'} in ${where}`}
-                >
-                  <UnitToken type={u.type} color={fill} />
-                </g>
-              );
-            })}
+            {/* Drawn in id order: React moves a node that changes place, and a moved node cannot slide. */}
+            {state.units
+              .map((u, i) => ({ u, id: unitIds[i] as number }))
+              .sort((a, b) => a.id - b.id)
+              .map(({ u, id }) => {
+                const at = unitAnchor(art, u);
+                if (!at) return null;
+                const fill = color.get(u.nation) ?? '#888';
+                const where = provinces.get(u.province)?.name ?? u.province;
+                return (
+                  <g
+                    key={id}
+                    style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
+                    data-unit={u.province}
+                    data-nation={u.nation}
+                    data-type={u.type}
+                    role="img"
+                    aria-label={`${nationName.get(u.nation)} ${u.type === 'army' ? 'Army' : 'Fleet'} in ${where}`}
+                  >
+                    <UnitToken type={u.type} color={fill} />
+                  </g>
+                );
+              })}
           </g>
         </svg>
       </div>

@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { tapProvince } from './support/tap';
+import { signUpNamed } from './support/sign-in';
+
+async function openTab(page: Page, name: 'Map' | 'Game') {
+  const tab = page.getByRole('tab', { name });
+  if (await tab.isVisible()) await tab.click();
+}
+
+// England moves the Army from Liverpool to Yorkshire, France sends nothing, the Phase resolves.
+async function resolvedWithAMove(
+  browser: import('@playwright/test').Browser,
+  baseURL: string | undefined,
+  reducedMotion: 'reduce' | 'no-preference',
+) {
+  const hostPage = await (await browser.newContext({ reducedMotion })).newPage();
+  await signUpNamed(hostPage, 'Hostm');
+  await hostPage.getByRole('link', { name: 'Create a Game' }).click();
+  await hostPage.getByLabel('Game name').fill('Motion night');
+  await hostPage.getByLabel('Nations').selectOption('pick');
+  await hostPage.getByRole('button', { name: 'Create Game' }).click();
+  await hostPage.getByRole('button', { name: 'Claim England' }).click();
+  await expect(hostPage.getByText('England: Hostm (you)')).toBeVisible();
+  const link = await hostPage.getByLabel('Invite link').inputValue();
+
+  const friendPage = await (await browser.newContext()).newPage();
+  await friendPage.goto(new URL(new URL(link).pathname, baseURL).toString());
+  await signUpNamed(friendPage, 'Friendm');
+  await friendPage.getByRole('button', { name: 'Join Game' }).click();
+  await friendPage.getByRole('button', { name: 'Claim France' }).click();
+  await hostPage.getByRole('button', { name: 'Start Game' }).click();
+  await expect(hostPage.getByTestId('board')).toBeVisible();
+
+  const saved = hostPage.waitForResponse(
+    (r) => r.url().includes('/api/orders') && r.request().method() === 'POST',
+  );
+  await tapProvince(hostPage, 'lvp');
+  await hostPage.getByRole('button', { name: 'Move', exact: true }).click();
+  await tapProvince(hostPage, 'yor');
+  await saved;
+
+  // Watch the Army's drawing from now on: is it the same one, and did it ever animate?
+  await hostPage.evaluate(() => {
+    const army = document.querySelector('g[data-unit="lvp"][data-nation="england"]') as
+      (Element & { sameDrawing?: boolean }) | null;
+    if (!army) throw new Error('No Army in Liverpool');
+    army.sameDrawing = true;
+    const w = window as unknown as { animated: boolean };
+    w.animated = false;
+    army.addEventListener('transitionrun', () => (w.animated = true));
+  });
+
+  await openTab(hostPage, 'Game');
+  await hostPage.getByRole('button', { name: 'Submit Orders' }).click();
+  await expect(friendPage.getByTestId('board')).toBeVisible({ timeout: 20_000 });
+  await openTab(friendPage, 'Game');
+  await friendPage.getByRole('button', { name: 'Submit Orders' }).click();
+  // Watch the Map (on a phone, a hidden tab cannot animate).
+  await openTab(hostPage, 'Map');
+  await expect(hostPage.getByRole('navigation', { name: 'History' })).toContainText(
+    'Viewing Autumn 1901',
+    { timeout: 20_000 },
+  );
+  return hostPage;
+}
+
+for (const [mode, slides] of [
+  ['no-preference', true],
+  ['reduce', false],
+] as const) {
+  test(`after a Phase resolves, a moved Unit ${slides ? 'slides' : 'jumps (reduce motion on)'}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const page = await resolvedWithAMove(browser, baseURL, mode);
+    const army = page.locator('g[data-unit="yor"][data-nation="england"]');
+    await expect(army).toHaveCount(1);
+    // The same drawing moved: it was not redrawn in Yorkshire.
+    expect(await army.evaluate((e) => (e as Element & { sameDrawing?: boolean }).sameDrawing)).toBe(
+      true,
+    );
+    const animated = () =>
+      page.evaluate(() => (window as unknown as { animated: boolean }).animated);
+    if (slides) await expect.poll(animated).toBe(true);
+    else {
+      // Give a slide time to start if it were going to.
+      await page.waitForTimeout(1000);
+      expect(await animated()).toBe(false);
+    }
+  });
+}
+
+test('a card lifts while it is pressed, but not with reduce motion on', async ({ browser }) => {
+  for (const [reducedMotion, lifts] of [
+    ['no-preference', true],
+    ['reduce', false],
+  ] as const) {
+    const page = await (await browser.newContext({ reducedMotion })).newPage();
+    await signUpNamed(page, 'Carder');
+    await page.getByRole('link', { name: 'Create a Game' }).click();
+    await page.getByLabel('Game name').fill('Card night');
+    await page.getByRole('button', { name: 'Create Game' }).click();
+    await expect(page.getByText('Card night').first()).toBeVisible();
+    await page.goto('/');
+    const card = page.getByRole('list', { name: 'Games' }).getByRole('listitem').first();
+    const box = await card.boundingBox();
+    if (!box) throw new Error('No card');
+    await page.mouse.move(box.x + 2, box.y + 2);
+    await page.mouse.down();
+    const lifted = () => card.evaluate((e) => getComputedStyle(e).transform);
+    if (lifts) await expect.poll(lifted).toBe('matrix(1, 0, 0, 1, 0, -3)');
+    else await expect.poll(lifted).toBe('none');
+    await page.mouse.up();
+  }
+});

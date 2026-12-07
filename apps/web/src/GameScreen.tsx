@@ -362,7 +362,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   !s.user_id &&
                   members.some((m) => m.user_id === userId);
                 return (
-                  <li key={s.id}>
+                  <li key={s.id} className="card">
                     <span
                       className="swatch"
                       aria-hidden="true"
