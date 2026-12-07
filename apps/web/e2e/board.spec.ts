@@ -34,7 +34,7 @@ test('the Game screen draws the starting position with Nation colours from the M
     await expect(unit).toHaveAttribute('data-nation', u.nation);
     await expect(unit).toHaveAttribute('data-type', u.type);
     const color = europe.nations.find((n) => n.id === u.nation)?.color;
-    await expect(unit.locator('> :first-child')).toHaveAttribute('fill', color as string);
+    await expect(unit.locator('[data-unit-icon]')).toHaveAttribute('fill', color as string);
   }
 
   // Supply Center markers: 34, the 22 home centers owned, in their Nation's colour.

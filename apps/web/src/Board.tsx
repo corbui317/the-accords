@@ -6,7 +6,9 @@ import {
   BoardDefs,
   CompassRose,
   Frame,
+  PencilArrow,
   TitlePlate,
+  UnitToken,
   ink,
   margin,
   paperCoast,
@@ -21,12 +23,6 @@ import {
 const zoomSteps = [1, 1.5, 2, 3, 4];
 const phoneQuery = '(max-width: 899px)';
 
-function readable(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#1b1b1b' : '#ffffff';
-}
-
 export function unitAnchor(art: MapArt, unit: Unit) {
   return (unit.coast && art.units[`${unit.province}/${unit.coast}`]) || art.units[unit.province];
 }
@@ -36,6 +32,8 @@ export type Mark = {
   kind: 'move' | 'support' | 'convoy';
   from: string;
   to: string;
+  /** The ordering Nation: its colour is the pencil colour. */
+  nation?: string;
   /** Set when showing results: the Order did not work. */
   failed?: boolean;
 };
@@ -207,30 +205,13 @@ export function Board({
               const b = art.units[m.to];
               if (!a || !b) return null;
               return (
-                <line
+                <PencilArrow
                   key={`${m.kind}-${m.from}-${m.to}`}
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke={
-                    m.failed
-                      ? '#c53030'
-                      : m.kind === 'move'
-                        ? '#111'
-                        : m.kind === 'support'
-                          ? '#2f855a'
-                          : '#2b6cb0'
-                  }
-                  strokeWidth={4}
-                  strokeDasharray={m.kind === 'move' ? undefined : '8 6'}
-                  strokeLinecap="round"
-                  markerEnd={m.kind === 'move' ? 'url(#arrow)' : undefined}
-                  opacity={m.failed ? 0.8 : 1}
-                  data-mark={m.kind}
-                  data-from={m.from}
-                  data-to={m.to}
-                  data-failed={m.failed === undefined ? undefined : String(m.failed)}
+                  kind={m.kind}
+                  from={{ ...a, id: m.from }}
+                  to={{ ...b, id: m.to }}
+                  color={(m.nation && color.get(m.nation)) || ink}
+                  failed={m.failed}
                 />
               );
             })}
@@ -244,41 +225,14 @@ export function Board({
               return (
                 <g
                   key={`dislodged-${u.province}-${u.type}`}
-                  transform={`translate(${at.x + 18} ${at.y + 16})`}
+                  transform={`translate(${at.x + 20} ${at.y + 18}) scale(0.8)`}
                   data-dislodged={u.province}
                   data-nation={u.nation}
                   data-type={u.type}
                   role="img"
                   aria-label={`Dislodged ${nationName.get(u.nation)} ${u.type === 'army' ? 'Army' : 'Fleet'} in ${where}`}
                 >
-                  {u.type === 'army' ? (
-                    <circle
-                      r={11}
-                      fill={fill}
-                      stroke="#c53030"
-                      strokeWidth={3}
-                      strokeDasharray="4 3"
-                    />
-                  ) : (
-                    <path
-                      d="M-13 -4H13L8 7H-8Z"
-                      fill={fill}
-                      stroke="#c53030"
-                      strokeWidth={3}
-                      strokeDasharray="4 3"
-                      strokeLinejoin="round"
-                    />
-                  )}
-                  <text
-                    y={1}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={11}
-                    fontWeight={800}
-                    fill={readable(fill)}
-                  >
-                    {u.type === 'army' ? 'A' : 'F'}
-                  </text>
+                  <UnitToken type={u.type} color={fill} dislodged />
                 </g>
               );
             })}
@@ -286,7 +240,6 @@ export function Board({
               const at = unitAnchor(art, u);
               if (!at) return null;
               const fill = color.get(u.nation) ?? '#888';
-              const ink = readable(fill);
               const where = provinces.get(u.province)?.name ?? u.province;
               return (
                 <g
@@ -298,27 +251,7 @@ export function Board({
                   role="img"
                   aria-label={`${nationName.get(u.nation)} ${u.type === 'army' ? 'Army' : 'Fleet'} in ${where}`}
                 >
-                  {u.type === 'army' ? (
-                    <circle r={12} fill={fill} stroke="#111" strokeWidth={2.5} />
-                  ) : (
-                    <path
-                      d="M-14 -4H14L9 8H-9Z M-1 -4V-12H1V-4"
-                      fill={fill}
-                      stroke="#111"
-                      strokeWidth={2.5}
-                      strokeLinejoin="round"
-                    />
-                  )}
-                  <text
-                    y={u.type === 'army' ? 0.5 : 2}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={12}
-                    fontWeight={800}
-                    fill={ink}
-                  >
-                    {u.type === 'army' ? 'A' : 'F'}
-                  </text>
+                  <UnitToken type={u.type} color={fill} />
                 </g>
               );
             })}

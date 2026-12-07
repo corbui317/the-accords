@@ -28,16 +28,29 @@ export function resultMarks(results: Results): Mark[] {
     if (implicit) continue;
     const failed = outcome !== 'succeeded';
     if (order.kind === 'move' || order.kind === 'retreat') {
-      marks.push({ kind: 'move', from: order.unit.province, to: order.to, failed });
+      marks.push({
+        kind: 'move',
+        nation: order.nation,
+        from: order.unit.province,
+        to: order.to,
+        failed,
+      });
     } else if (order.kind === 'support') {
       marks.push({
         kind: 'support',
+        nation: order.nation,
         from: order.unit.province,
         to: order.to ?? order.target.province,
         failed,
       });
     } else if (order.kind === 'convoy') {
-      marks.push({ kind: 'convoy', from: order.unit.province, to: order.to, failed });
+      marks.push({
+        kind: 'convoy',
+        nation: order.nation,
+        from: order.unit.province,
+        to: order.to,
+        failed,
+      });
     }
   }
   return marks;

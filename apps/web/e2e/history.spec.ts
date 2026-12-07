@@ -63,7 +63,7 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
     await history.getByRole('button', { name: /Earlier/ }).click();
     await expect(history).toContainText('Viewing Spring 1901, orders (past)');
     await expect(page.locator('g[data-unit="lvp"][data-nation="england"]')).toBeVisible();
-    const arrow = page.locator('line[data-mark="move"][data-from="lvp"][data-to="yor"]');
+    const arrow = page.locator('path[data-mark="move"][data-from="lvp"][data-to="yor"]');
     await expect(arrow).toHaveAttribute('data-failed', 'false');
     await expect(history.getByRole('button', { name: /Earlier/ })).toBeDisabled();
 
@@ -76,7 +76,7 @@ test('after a Phase resolves, everyone steps back to it and sees all the Orders 
     await openTab(page, 'Map');
     await history.getByRole('button', { name: /Later/ }).click();
     await expect(history).toContainText('Viewing Autumn 1901, orders');
-    await expect(page.locator('line[data-mark]')).toHaveCount(0);
+    await expect(page.locator('path[data-mark]')).toHaveCount(0);
     await expect(page.locator('g[data-unit="yor"][data-nation="england"]')).toBeVisible();
   }
 });

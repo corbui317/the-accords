@@ -49,18 +49,10 @@ export function BoardDefs() {
           <circle cx="5" cy="11" r="0.6" />
         </g>
       </pattern>
-      <marker
-        id="arrow"
-        viewBox="0 0 10 10"
-        refX="9"
-        refY="5"
-        markerWidth="4"
-        markerHeight="4"
-        orient="auto-start-reverse"
-        markerUnits="strokeWidth"
-      >
-        <path d="M0 0L10 5L0 10Z" fill="context-stroke" />
-      </marker>
+      <filter id="pencil" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="7" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="3.5" />
+      </filter>
     </defs>
   );
 }
@@ -201,5 +193,128 @@ export function TitlePlate({
         {mapName.toUpperCase()}
       </text>
     </g>
+  );
+}
+
+/** A small deterministic number from text, so each arrow wobbles the same way on every render. */
+function hash(text: string) {
+  let h = 0;
+  for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+
+const dashes = { move: undefined, support: '9 7', convoy: '1 8' } as const;
+
+/** An Order drawn as a pencil stroke: two slightly different passes, and an open arrowhead for a Move. */
+export function PencilArrow({
+  kind,
+  from,
+  to,
+  color,
+  failed,
+}: {
+  kind: 'move' | 'support' | 'convoy';
+  from: { id: string; x: number; y: number };
+  to: { id: string; x: number; y: number };
+  color: string;
+  failed?: boolean | undefined;
+}) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const [ux, uy] = [dx / len, dy / len];
+  const bow = ((hash(`${from.x},${from.y},${to.x},${to.y}`) % 9) - 4) * Math.min(len, 160) * 0.025;
+  // Stop short of the Unit token at both ends so the line does not hide it.
+  const a = { x: from.x + ux * 14, y: from.y + uy * 14 };
+  const b = { x: to.x - ux * 16, y: to.y - uy * 16 };
+  const mid = { x: (a.x + b.x) / 2 - uy * bow, y: (a.y + b.y) / 2 + ux * bow };
+  const pass = (wobble: number) =>
+    `M${a.x.toFixed(1)} ${a.y.toFixed(1)}Q${(mid.x + wobble).toFixed(1)} ${(mid.y - wobble).toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+  // The tangent at the end of the curve, for the arrowhead.
+  const tx = b.x - mid.x;
+  const ty = b.y - mid.y;
+  const tl = Math.hypot(tx, ty) || 1;
+  const [hx, hy] = [tx / tl, ty / tl];
+  const wing = (side: number) =>
+    `M${b.x.toFixed(1)} ${b.y.toFixed(1)}l${(-hx * 13 - hy * 7 * side).toFixed(1)} ${(-hy * 13 + hx * 7 * side).toFixed(1)}`;
+  const stroke = {
+    fill: 'none',
+    stroke: color,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  } as const;
+  return (
+    <g filter="url(#pencil)" opacity={failed ? 0.6 : 0.92}>
+      <path
+        d={pass(0)}
+        {...stroke}
+        strokeWidth={4}
+        strokeDasharray={dashes[kind]}
+        data-mark={kind}
+        data-from={from.id}
+        data-to={to.id}
+        data-failed={failed === undefined ? undefined : String(failed)}
+      />
+      <path
+        d={pass(2.5)}
+        {...stroke}
+        strokeWidth={1.6}
+        opacity={0.55}
+        strokeDasharray={dashes[kind]}
+      />
+      {kind === 'move' && <path d={`${wing(1)}${wing(-1)}`} {...stroke} strokeWidth={4} />}
+      {failed && (
+        // A crossed-out end shows the Order did not work.
+        <path
+          d={`M${b.x - 6} ${b.y - 6}l12 12M${b.x + 6} ${b.y - 6}l-12 12`}
+          {...stroke}
+          stroke="#8f2a22"
+          strokeWidth={3}
+        />
+      )}
+    </g>
+  );
+}
+
+const cardboard = '#c79a63';
+const cardboardEdge = '#7d5a32';
+
+/** A round cardboard punch-out token with a flag (Army) or a ship (Fleet) in the Nation's colour. */
+export function UnitToken({
+  type,
+  color,
+  dislodged,
+}: {
+  type: 'army' | 'fleet';
+  color: string;
+  dislodged?: boolean;
+}) {
+  return (
+    <>
+      <circle cx={1.5} cy={2.5} r={15} fill="#000" opacity={0.28} />
+      <circle
+        r={15}
+        fill={cardboard}
+        stroke={dislodged ? '#c53030' : cardboardEdge}
+        strokeWidth={dislodged ? 3 : 3.5}
+        strokeDasharray={dislodged ? '5 3' : undefined}
+      />
+      <circle r={10.5} fill="none" stroke="#e6c698" strokeWidth={1} opacity={0.8} />
+      <g stroke={ink} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round">
+        {type === 'army' ? (
+          <>
+            <path d="M-5 9V-9" fill="none" strokeWidth={2} />
+            <path d="M-4 -9Q1 -12 8 -8V1Q1 -3 -4 1Z" fill={color} data-unit-icon />
+          </>
+        ) : (
+          <>
+            <path d="M0 -10V3" fill="none" strokeWidth={1.8} />
+            <path d="M1.5 -9L9 0H1.5Z" fill={color} data-unit-icon />
+            <path d="M-1.5 -6L-7 0H-1.5Z" fill={color} />
+            <path d="M-10 3H10L6 9H-6Z" fill={color} />
+          </>
+        )}
+      </g>
+    </>
   );
 }
