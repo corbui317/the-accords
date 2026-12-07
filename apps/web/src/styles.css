@@ -117,7 +117,8 @@ button:disabled {
   .board [data-unit] {
     transition: none;
   }
-  .card:active {
+  .card:active,
+  button:active:not(:disabled) {
     transform: none;
   }
 }
@@ -128,15 +129,14 @@ main:has(.settings) {
   max-width: 80rem;
   box-sizing: border-box;
 }
-main:has(.game-layout) {
+/* Text straight on the table (Game title, lobby, alerts, loading) is light; paper sheets set ink. */
+main {
   color: var(--paper);
 }
-main:has(.game-layout) > p a {
-  color: var(--cardboard-light);
+main a {
+  color: inherit;
 }
-main > [role='alert'],
-main[aria-busy='true'] {
-  color: var(--paper);
+main > [role='alert'] {
   font-weight: 700;
 }
 
@@ -146,10 +146,6 @@ main[aria-busy='true'] {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-.settings .choice {
-  flex-direction: row;
-  align-items: center;
 }
 
 /* Paper sheets laid on the table. */

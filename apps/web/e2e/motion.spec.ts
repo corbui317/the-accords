@@ -8,7 +8,8 @@ async function openTab(page: Page, name: 'Map' | 'Game') {
   if (await tab.isVisible()) await tab.click();
 }
 
-// England moves the Army from Liverpool to Yorkshire, France sends nothing, the Phase resolves.
+// Austria moves the Army in Vienna to Tyrolia and the one in Budapest into Vienna behind it,
+// France sends nothing, the Phase resolves.
 async function resolvedWithAMove(
   browser: import('@playwright/test').Browser,
   baseURL: string | undefined,
@@ -20,8 +21,8 @@ async function resolvedWithAMove(
   await hostPage.getByLabel('Game name').fill('Motion night');
   await hostPage.getByLabel('Nations').selectOption('pick');
   await hostPage.getByRole('button', { name: 'Create Game' }).click();
-  await hostPage.getByRole('button', { name: 'Claim England' }).click();
-  await expect(hostPage.getByText('England: Hostm (you)')).toBeVisible();
+  await hostPage.getByRole('button', { name: 'Claim Austria-Hungary' }).click();
+  await expect(hostPage.getByText('Austria-Hungary: Hostm (you)')).toBeVisible();
   const link = await hostPage.getByLabel('Invite link').inputValue();
 
   const friendPage = await (await browser.newContext()).newPage();
@@ -32,23 +33,30 @@ async function resolvedWithAMove(
   await hostPage.getByRole('button', { name: 'Start Game' }).click();
   await expect(hostPage.getByTestId('board')).toBeVisible();
 
-  const saved = hostPage.waitForResponse(
-    (r) => r.url().includes('/api/orders') && r.request().method() === 'POST',
-  );
-  await tapProvince(hostPage, 'lvp');
-  await hostPage.getByRole('button', { name: 'Move', exact: true }).click();
-  await tapProvince(hostPage, 'yor');
-  await saved;
+  for (const [from, to] of [
+    ['vie', 'tyl'],
+    ['bud', 'vie'],
+  ]) {
+    const saved = hostPage.waitForResponse(
+      (r) => r.url().includes('/api/orders') && r.request().method() === 'POST',
+    );
+    await tapProvince(hostPage, from as string);
+    await hostPage.getByRole('button', { name: 'Move', exact: true }).click();
+    await tapProvince(hostPage, to as string);
+    await saved;
+  }
 
-  // Watch the Army's drawing from now on: is it the same one, and did it ever animate?
+  // Tag each Army's drawing with where it started, and note whether any of them animates.
   await hostPage.evaluate(() => {
-    const army = document.querySelector('g[data-unit="lvp"][data-nation="england"]') as
-      (Element & { sameDrawing?: boolean }) | null;
-    if (!army) throw new Error('No Army in Liverpool');
-    army.sameDrawing = true;
     const w = window as unknown as { animated: boolean };
     w.animated = false;
-    army.addEventListener('transitionrun', () => (w.animated = true));
+    for (const from of ['vie', 'bud']) {
+      const army = document.querySelector(`g[data-unit="${from}"][data-nation="austria"]`) as
+        (Element & { startedIn?: string }) | null;
+      if (!army) throw new Error(`No Army in ${from}`);
+      army.startedIn = from;
+      army.addEventListener('transitionrun', () => (w.animated = true));
+    }
   });
 
   await openTab(hostPage, 'Game');
@@ -75,12 +83,17 @@ for (const [mode, slides] of [
   }) => {
     test.setTimeout(90_000);
     const page = await resolvedWithAMove(browser, baseURL, mode);
-    const army = page.locator('g[data-unit="yor"][data-nation="england"]');
-    await expect(army).toHaveCount(1);
-    // The same drawing moved: it was not redrawn in Yorkshire.
-    expect(await army.evaluate((e) => (e as Element & { sameDrawing?: boolean }).sameDrawing)).toBe(
-      true,
-    );
+    // Each drawing moved with its own Army: Vienna's to Tyrolia, Budapest's into Vienna.
+    for (const [now, from] of [
+      ['tyl', 'vie'],
+      ['vie', 'bud'],
+    ]) {
+      const army = page.locator(`g[data-unit="${now}"][data-nation="austria"]`);
+      await expect(army).toHaveCount(1);
+      expect(await army.evaluate((e) => (e as Element & { startedIn?: string }).startedIn)).toBe(
+        from,
+      );
+    }
     const animated = () =>
       page.evaluate(() => (window as unknown as { animated: boolean }).animated);
     if (slides) await expect.poll(animated).toBe(true);

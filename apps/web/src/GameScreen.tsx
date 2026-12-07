@@ -166,6 +166,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       : `${seasonName[p.season]} ${p.year}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
+  const arrivedBy = played[viewIndex - 1]?.results as Results | null | undefined;
   const prompts = seatsToPrompt(game, seats, userId);
   const nationLabel = (nation: string) => nationName(europe.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
@@ -295,6 +296,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               state={boardState}
               highlights={mapHighlights}
               marks={mapMarks}
+              arrivals={arrivedBy ? resultMarks(arrivedBy) : []}
               onTap={mySeat && !closed && !past ? entry.tap : undefined}
             />
             {mySeat && game.status === 'active' && !past && entry.panel}

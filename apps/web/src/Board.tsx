@@ -29,15 +29,22 @@ export function unitAnchor(art: MapArt, unit: Unit) {
 
 /**
  * Gives each Unit an id that survives a move, so the same drawing slides instead of being redrawn.
- * A Unit that stays keeps its id; a mover takes the id of the nearest unclaimed Unit of its
- * Nation and type from the last state.
- * shortcut: nearest by distance on the Map, so two lookalike Units that cross may swap ids; the
- * pair then slides crossed, but both still end in the right Provinces.
+ * A Unit keeps its id where the Phase's successful Moves (`arrivals`) or staying put take it,
+ * so a Unit moving into a Province another just left slides from the right place. Any other
+ * mover takes the id of the nearest unclaimed Unit of its Nation and type from the last state.
+ * shortcut: without arrivals the nearest is a guess; two lookalike Units may swap ids and slide
+ * crossed, but both still end in the right Provinces.
  */
-function useUnitIds(art: MapArt, units: Unit[]) {
+function useUnitIds(art: MapArt, units: Unit[], arrivals: Mark[]) {
   const last = useRef<{ id: number; unit: Unit }[]>([]);
   const next = useRef(0);
+  const seen = useRef('');
   const free = [...last.current];
+  const moves = arrivals.filter((m) => m.kind === 'move' && !m.failed);
+  // Only on the render that first shows this position: a re-render must not move ids again.
+  const key = JSON.stringify(moves);
+  const dest = new Map(key === seen.current ? [] : moves.map((m) => [m.from, m.to]));
+  seen.current = key;
   const ids: (number | undefined)[] = units.map(() => undefined);
   const claim = (i: number, j: number) => {
     ids[i] = (free[j] as { id: number }).id;
@@ -45,7 +52,10 @@ function useUnitIds(art: MapArt, units: Unit[]) {
   };
   units.forEach((u, i) => {
     const j = free.findIndex(
-      (f) => f.unit.province === u.province && f.unit.nation === u.nation && f.unit.type === u.type,
+      (f) =>
+        (dest.get(f.unit.province) ?? f.unit.province) === u.province &&
+        f.unit.nation === u.nation &&
+        f.unit.type === u.type,
     );
     if (j >= 0) claim(i, j);
   });
@@ -94,6 +104,7 @@ export function Board({
   art = europeArt,
   highlights = {},
   marks = [],
+  arrivals = [],
   onTap,
 }: {
   map: MapData;
@@ -103,10 +114,12 @@ export function Board({
   highlights?: Record<string, Highlight>;
   /** Orders drawn as lines between Provinces. */
   marks?: Mark[];
+  /** The Orders of the Phase that led to this position, so moved Units slide from where they were. */
+  arrivals?: Mark[];
   /** Called with the Province id when a Province is tapped. */
   onTap?: ((province: string) => void) | undefined;
 }) {
-  const unitIds = useUnitIds(art, state.units);
+  const unitIds = useUnitIds(art, state.units, arrivals);
   const [zoom, setZoom] = useState(() => (window.matchMedia(phoneQuery).matches ? 2 : 1));
   const color = new Map(map.nations.map((n) => [n.id, n.color]));
   const nationName = new Map(map.nations.map((n) => [n.id, n.name]));

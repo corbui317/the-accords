@@ -9,7 +9,7 @@ export function Settings() {
       <fieldset>
         <legend>Table surface</legend>
         {tables.map((t) => (
-          <label key={t.value} className="choice">
+          <label key={t.value}>
             <input
               type="radio"
               name="table"
