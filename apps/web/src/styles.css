@@ -1,9 +1,17 @@
+@import './tokens.css';
+
 :root {
-  font-family: system-ui, sans-serif;
-  color-scheme: light dark;
+  font-family: var(--font-text);
+  color: var(--ink);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-title);
 }
 body {
   margin: 0;
+  background: var(--paper) var(--paper-grain);
 }
 main {
   max-width: 32rem;
@@ -32,9 +40,62 @@ button {
   padding: 0.6rem;
 }
 
+/* Cardboard tiles that press in when tapped. */
+button {
+  font-family: var(--font-title);
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cardboard-light) var(--paper-grain);
+  border: 2px solid var(--cardboard-dark);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow-tile);
+  cursor: pointer;
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
+}
+button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--cardboard-dark);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
+
 /* Game screen: Map with tabs on a phone, Map with a side panel on a desktop. */
 main:has(.game-layout) {
   max-width: 80rem;
+  box-sizing: border-box;
+  min-height: 100vh;
+  background: var(--table-surface);
+  color: var(--paper);
+}
+main:has(.game-layout) a {
+  color: var(--cardboard-light);
+}
+
+/* Paper sheets laid on the table. */
+.paper,
+.game-over,
+.side-pane,
+.order-panel {
+  color: var(--ink);
+  background: var(--paper) var(--paper-grain);
+  border-radius: var(--rough-edge);
+  box-shadow: var(--shadow-paper);
+  padding: var(--space-3) var(--space-4);
+}
+.paper a,
+.game-over a,
+.side-pane a,
+.order-panel a {
+  color: var(--accent);
 }
 .game-layout {
   display: grid;
@@ -46,13 +107,11 @@ main:has(.game-layout) {
 }
 .tabs button {
   flex: 1;
-  border: 1px solid #8884;
-  background: transparent;
-  border-radius: 0.4rem;
 }
 .tabs button[aria-selected='true'] {
-  background: #2b6cb0;
-  color: #fff;
+  background: var(--cardboard);
+  box-shadow: inset 0 3px 5px #0005;
+  transform: translateY(2px);
 }
 .pane[data-active='false'] {
   display: none;
@@ -101,10 +160,6 @@ main:has(.game-layout) {
   height: 2.4rem;
   padding: 0;
   font-size: 1.3rem;
-  border-radius: 0.4rem;
-  border: 1px solid #8888;
-  background: #fffd;
-  color: #111;
 }
 @media (min-width: 900px) {
   .tabs {
@@ -132,9 +187,7 @@ main:has(.game-layout) {
   min-height: 2.4rem;
 }
 .quiet {
-  background: transparent;
-  border: 1px solid #8886;
-  border-radius: 0.4rem;
+  background: var(--paper);
 }
 .history {
   display: flex;
