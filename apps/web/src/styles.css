@@ -134,9 +134,9 @@ main:has(.game-layout) a {
 }
 .board {
   position: relative;
-  border: 1px solid #8886;
-  border-radius: 0.4rem;
+  border-radius: 0.3rem;
   overflow: hidden;
+  box-shadow: var(--shadow-paper);
 }
 .board-scroll {
   overflow: auto;

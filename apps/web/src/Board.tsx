@@ -2,6 +2,18 @@ import { useState } from 'react';
 import type { GameState, MapData, Unit } from '@accords/engine';
 import { europeArt } from '@accords/maps';
 import type { MapArt } from '@accords/maps';
+import {
+  BoardDefs,
+  CompassRose,
+  Frame,
+  TitlePlate,
+  ink,
+  margin,
+  paperCoast,
+  paperLand,
+  seaColor,
+  supplyStar,
+} from './BoardArt';
 
 // The Map: one shape per Province from the Map's own drawing, then Supply Center markers,
 // Province names and Units on top. Nation colours come from the Map data.
@@ -77,42 +89,28 @@ export function Board({
       </div>
       <div className="board-scroll" tabIndex={0} role="region" aria-label="Map">
         <svg
-          viewBox={`0 0 ${art.width} ${art.height}`}
+          viewBox={`${-margin} ${-margin} ${art.width + 2 * margin} ${art.height + 2 * margin}`}
           style={{ width: `${zoom * 100}%` }}
           role="img"
           aria-label={`${map.name} Map`}
           data-testid="board"
         >
-          <defs>
-            <marker
-              id="arrow"
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="4"
-              markerHeight="4"
-              orient="auto-start-reverse"
-              markerUnits="strokeWidth"
-            >
-              <path d="M0 0L10 5L0 10Z" fill="context-stroke" />
-            </marker>
-          </defs>
+          <BoardDefs />
           <g>
             {map.provinces.map((p) => {
               const owner = state.supplyCenters[p.id];
-              const base = p.kind === 'sea' ? '#b9d3e4' : p.kind === 'land' ? '#e6dbbd' : '#ddd0a8';
+              const base = p.kind === 'sea' ? seaColor : p.kind === 'land' ? paperLand : paperCoast;
+              // Watercolour wash: the owner's colour thinned out over the paper.
               const fill = owner
-                ? `color-mix(in srgb, ${color.get(owner) ?? '#888'} 38%, #efe6cc)`
+                ? `color-mix(in srgb, ${color.get(owner) ?? '#888'} 45%, ${paperLand})`
                 : base;
               return (
                 <path
                   key={p.id}
                   d={art.shapes[p.id]}
                   fill={fill}
-                  stroke={
-                    highlights[p.id] ? highlightStroke[highlights[p.id] as Highlight] : '#5b6b78'
-                  }
-                  strokeWidth={highlights[p.id] ? 4 : 1.5}
+                  stroke={highlights[p.id] ? highlightStroke[highlights[p.id] as Highlight] : ink}
+                  strokeWidth={highlights[p.id] ? 4 : 1.3}
                   strokeLinejoin="round"
                   data-province={p.id}
                   data-kind={p.kind}
@@ -127,6 +125,21 @@ export function Board({
               );
             })}
           </g>
+          <g pointerEvents="none" data-board-part="sea-waves">
+            {map.provinces
+              .filter((p) => p.kind === 'sea')
+              .map((p) => (
+                <path key={p.id} d={art.shapes[p.id]} fill="url(#waves)" />
+              ))}
+          </g>
+          <rect
+            x={0}
+            y={0}
+            width={art.width}
+            height={art.height}
+            fill="url(#grain)"
+            pointerEvents="none"
+          />
           <g pointerEvents="none">
             {map.provinces.map((p) => {
               const at = art.labels[p.id];
@@ -140,32 +153,54 @@ export function Board({
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontSize={15}
-                    fontWeight={p.supplyCenter ? 700 : 500}
+                    fontWeight={p.supplyCenter ? 700 : 400}
                     fontStyle={p.kind === 'sea' ? 'italic' : 'normal'}
-                    fill={p.kind === 'sea' ? '#35566b' : '#2b2b2b'}
+                    fill={p.kind === 'sea' ? '#2c4a5e' : ink}
+                    stroke={p.kind === 'sea' ? seaColor : paperLand}
+                    strokeWidth={3}
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                    style={{ fontFamily: 'var(--font-title)' }}
                   >
                     {p.id.toUpperCase()}
                   </text>
                   {p.supplyCenter && (
-                    <circle
-                      cx={at.x - 23}
-                      cy={at.y}
-                      r={6}
-                      fill={owner ? (color.get(owner) ?? '#888') : '#ffffff'}
-                      stroke="#222"
-                      strokeWidth={2}
-                      data-supply-center={p.id}
-                      data-owner={owner ?? ''}
-                    >
-                      <title>
-                        {p.name} Supply Center, {owner ? nationName.get(owner) : 'neutral'}
-                      </title>
-                    </circle>
+                    <g transform={`translate(${at.x - 23} ${at.y})`}>
+                      {owner && (
+                        // The stamp: an inked ring, a little off true, round the owner's star.
+                        <circle
+                          r={11.5}
+                          cx={0.8}
+                          cy={-0.6}
+                          fill="none"
+                          stroke={color.get(owner) ?? '#888'}
+                          strokeWidth={1.4}
+                          strokeDasharray="30 3"
+                          opacity={0.8}
+                        />
+                      )}
+                      <path
+                        d={supplyStar}
+                        fill={owner ? (color.get(owner) ?? '#888') : paperLand}
+                        stroke={ink}
+                        strokeWidth={owner ? 1.6 : 1.2}
+                        strokeLinejoin="round"
+                        data-supply-center={p.id}
+                        data-owner={owner ?? ''}
+                      >
+                        <title>
+                          {p.name} Supply Center, {owner ? nationName.get(owner) : 'neutral'}
+                        </title>
+                      </path>
+                    </g>
                   )}
                 </g>
               );
             })}
           </g>
+          <Frame width={art.width} height={art.height} />
+          <CompassRose x={80} y={110} radius={46} />
+          <TitlePlate x={170} y={14} width={210} mapName={map.name} />
           <g pointerEvents="none">
             {marks.map((m) => {
               const a = art.units[m.from];
