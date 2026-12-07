@@ -59,3 +59,48 @@ test('the app looks the same with the device in dark mode', async ({ page }) => 
   expect(await look()).toEqual(light);
   expect(light[2]).toBe('light');
 });
+
+const surfaces = [
+  ['Dark wood', 'wood'],
+  ['Green felt', 'felt'],
+  ['Brown cardboard', 'cardboard'],
+] as const;
+
+test('a Player picks the table surface in Settings and it stays after a reload', async ({
+  page,
+}) => {
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() !== 'GET') sent.push(`${r.method()} ${r.url()}`);
+  });
+  await signUpNamed(page, 'Setter');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Display' })).toBeVisible();
+  const root = page.locator('html');
+  const table = () => page.locator('main').evaluate((m) => getComputedStyle(m).backgroundImage);
+
+  await expect(page.getByRole('radio', { name: 'Dark wood' })).toBeChecked();
+  const seen = new Set<string>();
+  sent.length = 0;
+  for (const [label, value] of surfaces) {
+    await page.getByRole('radio', { name: label }).check();
+    await expect(root).toHaveAttribute('data-table', value);
+    seen.add(await table());
+    await expect(page.getByRole('main')).toHaveScreenshot(`table-${value}.png`, {
+      maxDiffPixelRatio: 0.03,
+      mask: [page.getByRole('main').locator('> *')],
+    });
+  }
+  expect(seen.size).toBe(3);
+
+  await page.getByRole('radio', { name: 'Green felt' }).check();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Green felt' })).toBeChecked();
+  await expect(root).toHaveAttribute('data-table', 'felt');
+  // The choice lives on the device: nothing was sent to the server for it.
+  expect(sent).toEqual([]);
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.goto('/new');
+  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
+});

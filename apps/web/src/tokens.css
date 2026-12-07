@@ -59,3 +59,18 @@
   --space-3: 0.75rem;
   --space-4: 1rem;
 }
+
+/* Other table surfaces, picked in Settings (data-table on the page root). */
+:root[data-table='felt'] {
+  --table-base: #1f5a35;
+  --table-surface:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.02 0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E"),
+    var(--table-base);
+}
+:root[data-table='cardboard'] {
+  --table-base: #a9794a;
+  --table-surface:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04 0.5' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.18 0 0 0 0 0.08 0 0 0 0.45 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23c)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(0deg, transparent 0 6px, #0000001a 6px 8px),
+    var(--table-base);
+}

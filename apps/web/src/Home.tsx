@@ -10,6 +10,7 @@ import { Notifications } from './Notifications';
 import { NewGame } from './NewGame';
 import { Operator } from './Operator';
 import { Security } from './Security';
+import { Settings } from './Settings';
 import { pendingInviteKey } from './games';
 import { navigate, usePath } from './router';
 
@@ -82,6 +83,7 @@ export function Home({ me, onChange }: { me: Me; onChange: (me: Me | null) => vo
         </button>
         <Link to="/notifications">Notifications</Link>
         <Link to="/security">Security</Link>
+        <Link to="/settings">Settings</Link>
         {me.operator && <Link to="/operator">Operator</Link>}
         <button type="button" onClick={signOut}>
           Sign out
@@ -89,6 +91,8 @@ export function Home({ me, onChange }: { me: Me; onChange: (me: Me | null) => vo
       </header>
       {path === '/security' ? (
         <Security me={me} onChange={onChange} />
+      ) : path === '/settings' ? (
+        <Settings />
       ) : path === '/operator' && me.operator ? (
         <Operator />
       ) : (
