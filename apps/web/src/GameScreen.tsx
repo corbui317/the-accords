@@ -137,12 +137,12 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   if (data === undefined) return <div aria-busy="true">{error || 'Loading…'}</div>;
   if (data === null) {
     return (
-      <>
+      <div className="paper">
         <h1>Game not found</h1>
         <p>
           <Link to="/">Back to your Games</Link>
         </p>
-      </>
+      </div>
     );
   }
 

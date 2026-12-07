@@ -17,7 +17,7 @@ export function GamesList() {
   }, []);
 
   return (
-    <>
+    <div className="paper">
       <h1>Your Games</h1>
       <p>
         <Link to="/new">Create a Game</Link>
@@ -31,6 +31,6 @@ export function GamesList() {
         ))}
       </ul>
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }

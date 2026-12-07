@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { signUpNamed } from './support/sign-in';
+import { signUp, signUpNamed, uniqueUsername } from './support/sign-in';
 
 async function startedGame(page: Page) {
   await signUpNamed(page, 'Looker');
@@ -35,7 +35,7 @@ test('the Game screen shows a paper panel on a table, with fonts served by the a
     return [
       document.fonts.check("700 1em 'Alegreya'"),
       document.fonts.check("1em 'Alegreya Sans'"),
-      getComputedStyle(document.querySelector('main')!).backgroundImage,
+      getComputedStyle(document.body).backgroundImage,
     ];
   });
   expect(fonts[0] && fonts[1]).toBe(true);
@@ -77,7 +77,7 @@ test('a Player picks the table surface in Settings and it stays after a reload',
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Display' })).toBeVisible();
   const root = page.locator('html');
-  const table = () => page.locator('main').evaluate((m) => getComputedStyle(m).backgroundImage);
+  const table = () => page.locator('body').evaluate((m) => getComputedStyle(m).backgroundImage);
 
   await expect(page.getByRole('radio', { name: 'Dark wood' })).toBeChecked();
   const seen = new Set<string>();
@@ -103,4 +103,41 @@ test('a Player picks the table surface in Settings and it stays after a reload',
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.goto('/new');
   await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
+});
+
+test('the sign-in screen is a paper panel on the table', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.locator('main > .paper');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByLabel('Username')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  // Text is masked: the table, the paper and its edge are compared.
+  await expect(page).toHaveScreenshot('sign-in.png', {
+    maxDiffPixelRatio: 0.03,
+    mask: [panel.locator('> *')],
+  });
+});
+
+test('other screens sit on paper over the table, and the name screen links to Settings', async ({
+  page,
+}) => {
+  await signUp(page, uniqueUsername('naming'));
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('radio', { name: 'Dark wood' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Your display name' })).toBeVisible();
+  await page.getByLabel('Display name').fill('Painter');
+  await page.getByRole('button', { name: 'Save name' }).click();
+
+  for (const [link, heading] of [
+    ['Notifications', 'Notifications'],
+    ['Security', 'Security'],
+  ] as const) {
+    await page.getByRole('link', { name: link }).click();
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page.locator('main .paper').first()).toBeVisible();
+  }
+  await page.goto('/new');
+  await expect(page.getByRole('heading', { name: 'Create a Game' })).toBeVisible();
+  await expect(page.locator('main > .paper', { has: page.getByLabel('Game name') })).toBeVisible();
 });

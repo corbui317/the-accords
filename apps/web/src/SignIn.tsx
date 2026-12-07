@@ -59,93 +59,97 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   if (code !== null) {
     return (
       <main>
-        <h1>The Accords</h1>
-        <h2>Enter your code</h2>
-        <form onSubmit={submit}>
-          <label>
-            Code
-            <input
-              required
-              autoFocus
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
-          <button type="submit">Verify</button>
-        </form>
-        <p>Open your authenticator app for the six-digit code.</p>
-        {error && <p role="alert">{error}</p>}
-        <button
-          type="button"
-          onClick={() => {
-            setCode(null);
-            setGoogleReturn(null);
-            setError('');
-          }}
-        >
-          Back to sign in
-        </button>
+        <div className="paper">
+          <h1>The Accords</h1>
+          <h2>Enter your code</h2>
+          <form onSubmit={submit}>
+            <label>
+              Code
+              <input
+                required
+                autoFocus
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            <button type="submit">Verify</button>
+          </form>
+          <p>Open your authenticator app for the six-digit code.</p>
+          {error && <p role="alert">{error}</p>}
+          <button
+            type="button"
+            onClick={() => {
+              setCode(null);
+              setGoogleReturn(null);
+              setError('');
+            }}
+          >
+            Back to sign in
+          </button>
+        </div>
       </main>
     );
   }
 
   return (
     <main>
-      <h1>The Accords</h1>
-      <h2>{creating ? 'Create an account' : 'Sign in'}</h2>
-      <form onSubmit={submit}>
-        <label>
-          Username
-          <input
-            required
-            autoComplete="username"
-            autoCapitalize="none"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            required
-            minLength={creating ? 8 : undefined}
-            autoComplete={creating ? 'new-password' : 'current-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        {creating && config.joinCode && (
+      <div className="paper">
+        <h1>The Accords</h1>
+        <h2>{creating ? 'Create an account' : 'Sign in'}</h2>
+        <form onSubmit={submit}>
           <label>
-            Join code
-            <input required value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
+            Username
+            <input
+              required
+              autoComplete="username"
+              autoCapitalize="none"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
           </label>
+          <label>
+            Password
+            <input
+              type="password"
+              required
+              minLength={creating ? 8 : undefined}
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {creating && config.joinCode && (
+            <label>
+              Join code
+              <input required value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
+            </label>
+          )}
+          <button type="submit">{creating ? 'Create account' : 'Sign in'}</button>
+        </form>
+        {config.google && (
+          <p>
+            <a
+              href={`/api/google/start${joinCode ? `?joinCode=${encodeURIComponent(joinCode)}` : ''}`}
+            >
+              Sign in with Google
+            </a>
+          </p>
         )}
-        <button type="submit">{creating ? 'Create account' : 'Sign in'}</button>
-      </form>
-      {config.google && (
-        <p>
-          <a
-            href={`/api/google/start${joinCode ? `?joinCode=${encodeURIComponent(joinCode)}` : ''}`}
-          >
-            Sign in with Google
-          </a>
-        </p>
-      )}
-      {creating && <p>Your username can't be changed later. Your display name can.</p>}
-      <button
-        type="button"
-        onClick={() => {
-          setCreating(!creating);
-          setError('');
-        }}
-      >
-        {creating ? 'I already have an account' : 'Create an account'}
-      </button>
-      {error && <p role="alert">{error}</p>}
+        {creating && <p>Your username can't be changed later. Your display name can.</p>}
+        <button
+          type="button"
+          onClick={() => {
+            setCreating(!creating);
+            setError('');
+          }}
+        >
+          {creating ? 'I already have an account' : 'Create an account'}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </div>
     </main>
   );
 }
@@ -167,23 +171,25 @@ export function ChoosePassword({ onChosen }: { onChosen: (me: Me) => void }) {
 
   return (
     <main>
-      <h1>Choose a new password</h1>
-      <p>Your password was reset. Choose a new one to carry on.</p>
-      <form onSubmit={submit}>
-        <label>
-          New password
-          <input
-            type="password"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        <button type="submit">Save password</button>
-      </form>
-      {error && <p role="alert">{error}</p>}
+      <div className="paper">
+        <h1>Choose a new password</h1>
+        <p>Your password was reset. Choose a new one to carry on.</p>
+        <form onSubmit={submit}>
+          <label>
+            New password
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          <button type="submit">Save password</button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+      </div>
     </main>
   );
 }

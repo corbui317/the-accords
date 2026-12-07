@@ -47,49 +47,47 @@ export function Home({ me, onChange }: { me: Me; onChange: (me: Me | null) => vo
     onChange(null);
   }
 
-  if (name === '' || editing) {
-    return (
-      <main>
-        <h1>Your display name</h1>
-        <form onSubmit={saveName}>
-          <label>
-            Display name
-            <input
-              required
-              maxLength={40}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-          </label>
-          <button type="submit">Save name</button>
-        </form>
-        {error && <p role="alert">{error}</p>}
-      </main>
-    );
-  }
-
+  const naming = (name === '' || editing) && path !== '/settings';
   return (
     <main>
-      <header>
-        <span>{name}</span>
-        <button
-          type="button"
-          onClick={() => {
-            setDraft(name);
-            setEditing(true);
-          }}
-        >
-          Change name
-        </button>
-        <Link to="/notifications">Notifications</Link>
-        <Link to="/security">Security</Link>
+      <header className="paper">
+        {name !== '' && <span>{name}</span>}
+        {name !== '' && !editing && (
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(name);
+              setEditing(true);
+            }}
+          >
+            Change name
+          </button>
+        )}
+        {name !== '' && <Link to="/notifications">Notifications</Link>}
+        {name !== '' && <Link to="/security">Security</Link>}
         <Link to="/settings">Settings</Link>
-        {me.operator && <Link to="/operator">Operator</Link>}
+        {name !== '' && me.operator && <Link to="/operator">Operator</Link>}
         <button type="button" onClick={signOut}>
           Sign out
         </button>
       </header>
-      {path === '/security' ? (
+      {naming ? (
+        <div className="paper">
+          <h1>Your display name</h1>
+          <form onSubmit={saveName}>
+            <label>
+              Display name
+              <input
+                required
+                maxLength={40}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+            </label>
+            <button type="submit">Save name</button>
+          </form>
+        </div>
+      ) : path === '/security' ? (
         <Security me={me} onChange={onChange} />
       ) : path === '/settings' ? (
         <Settings />

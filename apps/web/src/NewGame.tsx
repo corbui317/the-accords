@@ -58,7 +58,7 @@ export function NewGame() {
   }
 
   return (
-    <>
+    <div className="paper">
       <h1>Create a Game</h1>
       <form onSubmit={create}>
         <label>
@@ -104,6 +104,6 @@ export function NewGame() {
         <button type="submit">Create Game</button>
       </form>
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }
