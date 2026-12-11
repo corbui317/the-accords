@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
+import { ApiError } from '../src/api';
 import type { Api } from '../src/api';
 import { gameService } from '../src/game-service';
 
@@ -33,7 +34,9 @@ export function apiClient(cookie?: string, base = baseUrl): Api {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}`);
+    if (!res.ok) {
+      throw new ApiError(data.error ?? `The server answered ${res.status}`, data.problems);
+    }
     return data as T;
   };
 }

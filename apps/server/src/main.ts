@@ -313,7 +313,7 @@ const server = createServer(async (req, res) => {
     else await web(res, path);
   } catch (e) {
     if (e instanceof AccountError) return json(res, 400, { error: e.message });
-    if (e instanceof GameError) return json(res, e.status, { error: e.message });
+    if (e instanceof GameError) return json(res, e.status, { ...e.extra, error: e.message });
     // The game functions' own refusals ("Only the Host can …") and row-level security.
     if (e instanceof pg.DatabaseError) return json(res, 400, { error: e.message });
     console.error(e);

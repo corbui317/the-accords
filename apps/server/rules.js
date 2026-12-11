@@ -2619,13 +2619,7 @@ function legalBuilds(map, state, nation) {
 	return state.phase === "adjustments" ? legalBuildOrders(indexOf(map), state, nation) : [];
 }
 
-// packages/engine/src/index.ts
-/** The Nations that still have Orders to submit in the current Phase. */
-function pendingNations(map, state) {
-	return pendingNations$1(indexOf(map), state);
-}
-
-// apps/web/src/orders.ts
+// packages/engine/src/intake.ts
 /** The Units that can be given an Order this Phase: dislodged Units in a retreat Phase. */
 function orderableUnits(state, nation) {
 	return state.phase === "retreats" ? state.dislodged.filter((d) => d.unit.nation === nation).map((d) => d.unit) : state.units.filter((u) => u.nation === nation);
@@ -2638,67 +2632,79 @@ function legalFor(map, state, nation) {
 function adjustment(state, nation) {
 	return Object.values(state.supplyCenters).filter((n) => n === nation).length - state.units.filter((u) => u.nation === nation).length;
 }
-/** One Order per Unit (builds: one per Province), whatever the Unit, so a key identifies the slot. */
-function slotOf(order) {
+/** One Order per Unit (builds: one per Province), whatever the Unit, so a key identifies it. */
+function unitKeyOf(order) {
 	return `${order.kind === "build" ? "build" : "unit"}:${order.unit.province}`;
 }
 /**
-* Checks a list of Orders a Seat wants to save. Every Order must be one of the legal Orders
-* for that Nation, with at most one per Unit. Returns the engine's own copies of the Orders.
+* Checks a list of Orders a Seat wants to save. Every Order must be one of the legal Orders for
+* that Nation, with at most one per Unit. On success returns the engine's own copies of the
+* Orders; on failure a reason for each failing Order, not just the first.
 */
 function checkOrders(map, state, nation, wanted) {
-	if (state.finished) return {
+	const refuse = (problems, general) => ({
 		ok: false,
-		error: "The Game is over"
-	};
-	if (!Array.isArray(wanted)) return {
-		ok: false,
-		error: "Orders must be a list"
-	};
+		error: [...general, ...problems.map((p) => p.reason)].join("; "),
+		problems,
+		general
+	});
+	if (state.finished) return refuse([], ["The Game is over"]);
+	if (!Array.isArray(wanted)) return refuse([], ["Orders must be a list"]);
 	const legal = /* @__PURE__ */ new Map();
 	for (const o of legalFor(map, state, nation)) legal.set(formatOrder(o), o);
-	const slots = /* @__PURE__ */ new Set();
+	const seen = /* @__PURE__ */ new Set();
 	const accepted = [];
-	for (const raw of wanted) {
+	const problems = [];
+	wanted.forEach((raw, index) => {
 		let key;
 		try {
 			key = formatOrder(raw);
+			if (typeof key !== "string") throw new Error("unknown kind");
 		} catch {
-			return {
-				ok: false,
-				error: "That is not an Order"
-			};
+			problems.push({
+				index,
+				reason: "That is not an Order"
+			});
+			return;
 		}
 		const order = raw.nation === nation ? legal.get(key) : void 0;
-		if (!order) return {
-			ok: false,
-			error: `Not a legal Order for ${nation}: ${key}`
-		};
-		const slot = slotOf(order);
-		if (slots.has(slot)) return {
-			ok: false,
-			error: `Two Orders for the same Unit: ${key}`
-		};
-		slots.add(slot);
+		if (!order) {
+			problems.push({
+				index,
+				reason: `Not a legal Order for ${nation}: ${key}`
+			});
+			return;
+		}
+		const unitKey = unitKeyOf(order);
+		if (seen.has(unitKey)) {
+			problems.push({
+				index,
+				reason: `Two Orders for the same Unit: ${key}`
+			});
+			return;
+		}
+		seen.add(unitKey);
 		accepted.push(order);
-	}
+	});
+	const general = [];
 	if (state.phase === "adjustments") {
 		const delta = adjustment(state, nation);
 		const builds = accepted.filter((o) => o.kind === "build").length;
 		const disbands = accepted.length - builds;
-		if (builds > Math.max(0, delta)) return {
-			ok: false,
-			error: `${nation} may only build ${Math.max(0, delta)} Unit(s)`
-		};
-		if (disbands > Math.max(0, -delta)) return {
-			ok: false,
-			error: `${nation} may only disband ${Math.max(0, -delta)} Unit(s)`
-		};
+		if (builds > Math.max(0, delta)) general.push(`${nation} may only build ${Math.max(0, delta)} Unit(s)`);
+		if (disbands > Math.max(0, -delta)) general.push(`${nation} may only disband ${Math.max(0, -delta)} Unit(s)`);
 	}
+	if (problems.length > 0 || general.length > 0) return refuse(problems, general);
 	return {
 		ok: true,
 		orders: accepted
 	};
+}
+
+// packages/engine/src/index.ts
+/** The Nations that still have Orders to submit in the current Phase. */
+function pendingNations(map, state) {
+	return pendingNations$1(indexOf(map), state);
 }
 
 // scripts/rules-entry/rules.ts

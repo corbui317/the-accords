@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { europe } from '@accords/maps';
-import { formatOrder } from '@accords/engine';
+import { formatOrder, unitKeyOf } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
 import type {
   DrawVote,
@@ -12,6 +12,7 @@ import type {
   SeatRow,
   Submission,
 } from './game-service';
+import { ApiError } from './api';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
 import { Countdown } from './Countdown';
@@ -43,6 +44,9 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
+  // After a refused save: why each Order failed, and the Orders stay as entered.
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const refused = useRef(false);
   const latest = useRef<Order[]>(noOrders);
 
   const load = useCallback(async () => {
@@ -112,6 +116,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     nation: mySeatNow?.nation ?? '',
     orders: myOrders,
     disabled: closed || !stateNow || !mySeatNow,
+    reasons,
     onChange: saveOrders,
   });
 
@@ -126,11 +131,28 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     pending.current += 1;
     saving.current = saving.current
       .then(() => games.saveOrders(phaseId, orders, false))
-      .then(() => load())
-      .catch((e: Error) => setError(e.message))
+      .then(() => {
+        refused.current = false;
+        setReasons({});
+        return load();
+      })
+      .catch((e: Error) => {
+        setError(e.message);
+        const problems = e instanceof ApiError ? e.problems : [];
+        if (problems.length === 0) return;
+        refused.current = true;
+        setReasons(
+          Object.fromEntries(
+            problems.flatMap((p) => {
+              const order = orders[p.index];
+              return order ? [[unitKeyOf(order), p.reason]] : [];
+            }),
+          ),
+        );
+      })
       .finally(() => {
         pending.current -= 1;
-        if (pending.current === 0) setDraft(null);
+        if (pending.current === 0 && !refused.current) setDraft(null);
       });
   }
 

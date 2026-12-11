@@ -6,9 +6,12 @@ import { asPlayer, pool } from './db.ts';
 
 export class GameError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  /** Extra fields for the JSON answer, such as the reason for each refused Order. */
+  extra: Record<string, unknown>;
+  constructor(message: string, status = 400, extra: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -84,7 +87,9 @@ export async function read(playerId: string, name: string, param?: string): Prom
 
 // The rules engine, the Maps and the Order checks, bundled into plain JavaScript by
 // `npm run build:rules` (Node cannot load the TypeScript workspace packages directly).
-type Checked = { ok: true; orders: unknown[] } | { ok: false; error: string };
+type Checked =
+  | { ok: true; orders: unknown[] }
+  | { ok: false; error: string; problems: unknown[]; general: string[] };
 type Rules = {
   maps: Record<string, unknown>;
   checkOrders: (map: unknown, state: unknown, nation: string, orders: unknown) => Checked;
@@ -125,7 +130,12 @@ export async function saveOrders(
   const map = rules.maps[phase.map_id];
   if (!map) throw new GameError('Unknown Map');
   const checked = rules.checkOrders(map, phase.state_before, phase.nation, body.orders);
-  if (!checked.ok) throw new GameError(checked.error, 422);
+  if (!checked.ok) {
+    throw new GameError(checked.error, 422, {
+      problems: checked.problems,
+      general: checked.general,
+    });
+  }
   await pool.query('select public.save_orders($1, $2, $3, $4)', [
     playerId,
     phaseId,

@@ -7,6 +7,8 @@ export { formatOrder, parseOrder, OrderParseError } from './notation.js';
 export { initialState } from './state.js';
 export { adjudicate } from './adjudicate.js';
 export { legalBuilds, legalOrders } from './legal.js';
+export { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from './intake.js';
+export type { Intake, OrderProblem } from './intake.js';
 export { validateMap } from './validate-map.js';
 export type { MapProblem, MapProblemCode } from './validate-map.js';
 
