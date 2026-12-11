@@ -93,6 +93,25 @@ export type PushSub = { endpoint: string; p256dh: string; auth: string };
 
 export type Submission = { seat_id: string; submitted: boolean };
 
+// Everything the Game screen shows, from one call. A past Phase has no results; phase_results
+// reads them when the Player opens it in history.
+export type GameView = {
+  game: GameRow;
+  seats: SeatRow[];
+  members: MemberRow[];
+  phase: PhaseRow | null;
+  my_orders: OrdersRow | null;
+  submissions: Submission[];
+  draw_votes: DrawVote[];
+  // The Host's only.
+  invites: SeatInvite[];
+  // Whether save_orders would accept Orders now.
+  can_order: boolean;
+  past_phases: Omit<PhaseRow, 'results'>[];
+  // The results of the Phase before the current one.
+  arrived_by: unknown;
+} | null;
+
 type Shape = 'rows' | 'value';
 // The types ride along as an optional field that exists only for the compiler.
 type Op<A, R> = { shape: Shape; args: readonly string[]; types?: { args: A; result: R } };
@@ -133,6 +152,7 @@ export const functions = {
     'p_auth',
   ]),
   remove_push_subscription: value<{ p_endpoint: string }, null>(['p_endpoint']),
+  game_view: value<{ p_game: string }, GameView>(['p_game']),
   seat_invites: rows<{ p_game: string }, SeatInvite[]>(['p_game']),
 };
 
@@ -148,6 +168,9 @@ export const reads = {
               from public.profiles p where p.id = m.user_id) as profiles
             from public.game_members m where m.game_id = $1`),
   phases: read<PhaseRow>('select * from public.phases where game_id = $1 order by deadline'),
+  phase_results: read<{ id: string; results: unknown }>(
+    'select id, results from public.phases where id = $1',
+  ),
   orders: read<OrdersRow>('select * from public.orders where phase_id = $1'),
   draw_votes: read<DrawVote>('select * from public.draw_votes where phase_id = $1'),
   push_subscriptions: read<PushSub & { user_id: string }>(

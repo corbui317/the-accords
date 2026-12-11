@@ -19,6 +19,7 @@ export type {
   GamePreview,
   GameRow,
   GameSettings,
+  GameView,
   MemberRow,
   NationAssignment,
   OrdersRow,
@@ -83,6 +84,11 @@ export function gameService(call: Api) {
       rpc('remove_push_subscription', { p_endpoint: endpoint }),
     // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.
     seatInvites: (gameId: string) => rpc('seat_invites', { p_game: gameId }),
+
+    // The whole Game screen in one call; null if the Game is not one of yours.
+    gameView: (gameId: string) => rpc('game_view', { p_game: gameId }),
+    // The results of a resolved Phase (read when history opens it).
+    phaseResults: async (phaseId: string) => (await read('phase_results', phaseId))[0]?.results,
 
     // What the signed-in Player may read (row-level security decides)
     listGames: () => read('games'),

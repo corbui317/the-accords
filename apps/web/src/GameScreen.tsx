@@ -2,16 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { artCatalogue, catalogue } from '@accords/maps';
 import { formatOrder, unitKeyOf } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
-import type {
-  DrawVote,
-  GameRow,
-  MemberRow,
-  OrdersRow,
-  PhaseRow,
-  SeatInvite,
-  SeatRow,
-  Submission,
-} from './game-service';
+import type { GameView } from './game-service';
 import { ApiError } from './api';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
@@ -21,16 +12,12 @@ import { useOrderEntry } from './OrderPanel';
 import { seatsToPrompt } from './host';
 import { resultHighlights, resultMarks, sortPhases } from './history';
 
-type Loaded = {
-  game: GameRow;
-  seats: SeatRow[];
-  members: MemberRow[];
-  phases: PhaseRow[];
-  mine: OrdersRow | null;
-  submissions: Submission[];
-  drawVotes: DrawVote[];
-  invites: SeatInvite[];
-};
+type Loaded = NonNullable<GameView>;
+type AnyPhase = Loaded['past_phases'][number];
+
+// Every Phase of the Game in the order it was played.
+const playedOf = (d: Loaded): AnyPhase[] =>
+  sortPhases([...(d.phase ? [d.phase] : []), ...d.past_phases]);
 
 const noOrders: Order[] = [];
 const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn', winter: 'Winter' };
@@ -41,6 +28,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [tab, setTab] = useState<'map' | 'game'>('map');
   const [viewId, setViewId] = useState<string | null>(null);
   const [reassign, setReassign] = useState('');
+  // Results of past Phases, loaded when history opens them (a resolved Phase never changes).
+  const [pastResults, setPastResults] = useState<Record<string, unknown>>({});
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
@@ -49,34 +38,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const refused = useRef(false);
   const latest = useRef<Order[]>(noOrders);
 
-  const load = useCallback(async () => {
-    const game = await games.getGame(id);
-    if (!game) return setData(null);
-    const [seats, members, phases] = await Promise.all([
-      games.listSeats(id),
-      games.listMembers(id),
-      games.listPhases(id),
-    ]);
-    const current = phases.find((p) => p.id === game.current_phase_id);
-    const invites = game.host_id === userId ? await games.seatInvites(id) : [];
-    const [myOrders, submissions] =
-      game.status === 'active' && current
-        ? await Promise.all([games.listOrders(current.id), games.phaseSubmissions(current.id)])
-        : [[], []];
-    const drawVotes =
-      game.status === 'active' && current ? await games.listDrawVotes(current.id) : [];
-    // Row-level security returns only my own Orders while the Phase is open.
-    setData({
-      game,
-      seats,
-      members,
-      phases,
-      mine: myOrders[0] ?? null,
-      submissions,
-      drawVotes,
-      invites,
-    });
-  }, [id, userId]);
+  const load = useCallback(async () => setData(await games.gameView(id)), [id]);
 
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
@@ -88,6 +50,22 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     return () => clearInterval(timer);
   }, [load]);
 
+  // History opens a past Phase: load its results and those of the Phase before it.
+  useEffect(() => {
+    if (!data || !viewId) return;
+    const played = playedOf(data);
+    const at = played.findIndex((p) => p.id === viewId);
+    const wanted = [played[at], played[at - 1]].filter(
+      (p) => p?.resolved_at && p.id !== data.phase?.id && !(p.id in pastResults),
+    );
+    for (const p of wanted) {
+      games
+        .phaseResults(p!.id)
+        .then((r) => setPastResults((all) => ({ ...all, [p!.id]: r })))
+        .catch((e: Error) => setError(e.message));
+    }
+  }, [data, viewId, pastResults]);
+
   async function act(fn: () => Promise<unknown>) {
     setError('');
     try {
@@ -98,17 +76,11 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     }
   }
 
-  const phaseNow = data?.phases.find((p) => p.id === data.game.current_phase_id);
+  const phaseNow = data?.phase ?? undefined;
   const mySeatNow = data?.seats.find((s) => s.user_id === userId);
   const stateNow = phaseNow?.state_before as GameState | undefined;
-  const closed =
-    !data ||
-    !mySeatNow ||
-    data.game.status !== 'active' ||
-    data.game.paused ||
-    phaseNow?.resolved_at != null ||
-    (phaseNow ? new Date(phaseNow.deadline).getTime() <= Date.now() : true);
-  const myOrders = draft ?? data?.mine?.orders ?? noOrders;
+  const closed = !data?.can_order;
+  const myOrders = draft ?? data?.my_orders?.orders ?? noOrders;
   if (pending.current === 0) latest.current = myOrders;
   const entry = useOrderEntry({
     map: data ? catalogue[data.game.map_id] : undefined,
@@ -168,7 +140,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     );
   }
 
-  const { game, seats, members, phases, submissions, drawVotes, invites } = data;
+  const { game, seats, members, submissions, invites } = data;
+  const drawVotes = data.draw_votes;
   const map = catalogue[game.map_id];
   const art = artCatalogue[game.map_id];
   if (!map || !art) {
@@ -184,21 +157,24 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const isHost = game.host_id === userId;
   const names = new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '']));
   const mySeat = seats.find((s) => s.user_id === userId);
-  const phase = phases.find((p) => p.id === game.current_phase_id);
+  const phase = data.phase ?? undefined;
   // History: any past Phase can be shown with everyone's Orders and what became of them.
-  const played = sortPhases(phases);
+  const played = playedOf(data);
+  const resultsOf = (p: AnyPhase | undefined) =>
+    (p && p.id === phase?.id ? phase.results : p && pastResults[p.id]) as
+      Results | null | undefined;
   const viewIndex = played.findIndex((p) => p.id === (viewId ?? phase?.id));
   const viewed = played[viewIndex] ?? phase;
   const past = viewed !== undefined && viewed.id !== phase?.id;
-  const shown = viewed?.resolved_at ? (viewed.results as Results | null) : null;
+  const shown = viewed?.resolved_at ? (resultsOf(viewed) ?? null) : null;
   const boardState = viewed?.state_before as GameState | undefined;
-  const phaseTitle = (p: PhaseRow) =>
+  const phaseTitle = (p: AnyPhase) =>
     (p.state_before as GameState).finished
       ? `Final position, ${seasonName[p.season]} ${p.year}`
       : `${seasonName[p.season]} ${p.year}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
-  const arrivedBy = played[viewIndex - 1]?.results as Results | null | undefined;
+  const arrivedBy = past ? resultsOf(played[viewIndex - 1]) : (data.arrived_by as Results | null);
   const prompts = seatsToPrompt(game, seats, userId);
   const nationLabel = (nation: string) => nationName(map.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
