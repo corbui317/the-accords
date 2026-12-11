@@ -1,8 +1,9 @@
+import { functions, reads } from '@accords/api';
 import { checkOrders, type GameState } from '@accords/engine';
 import { catalogue } from '@accords/maps/data';
 import { asPlayer, pool } from './db.ts';
 
-// The game API. Every Player action is one Postgres function from apps/server/migrations, called
+// The game API (the operations are listed in packages/api). Every Player action is one Postgres function from apps/server/migrations, called
 // as the signed-in Player (asPlayer), so row-level security and the functions' own checks decide
 // what is allowed.
 
@@ -17,47 +18,13 @@ export class GameError extends Error {
   }
 }
 
-// The functions a Player may call, and what each returns: a list of rows or one value.
-const functions: Record<string, 'rows' | 'value'> = {
-  create_game: 'value',
-  game_preview: 'rows',
-  join_game: 'value',
-  claim_nation: 'value',
-  start_game: 'value',
-  set_submitted: 'value',
-  phase_submissions: 'rows',
-  set_paused: 'value',
-  extend_deadline: 'value',
-  reassign_nation: 'value',
-  leave_in_civil_disorder: 'value',
-  vote_draw: 'value',
-  save_push_subscription: 'value',
-  remove_push_subscription: 'value',
-  seat_invites: 'rows',
-};
-
-// What a Player may read, each with at most one parameter. Row-level security filters the rows.
-const reads: Record<string, string> = {
-  games: 'select * from public.games order by created_at desc',
-  game: 'select * from public.games where id = $1',
-  seats: 'select * from public.seats where game_id = $1 order by nation',
-  members: `select m.*, (select json_build_object('display_name', p.display_name)
-              from public.profiles p where p.id = m.user_id) as profiles
-            from public.game_members m where m.game_id = $1`,
-  phases: 'select * from public.phases where game_id = $1 order by deadline',
-  orders: 'select * from public.orders where phase_id = $1',
-  draw_votes: 'select * from public.draw_votes where phase_id = $1',
-  push_subscriptions: 'select endpoint, p256dh, auth, user_id from public.push_subscriptions',
-  profiles: 'select id, display_name from public.profiles',
-};
-
 export async function callFunction(
   playerId: string,
   name: string,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  const returns = functions[name];
-  if (!returns) throw new GameError('No such function', 404);
+  if (!Object.hasOwn(functions, name)) throw new GameError('No such function', 404);
+  const { shape } = functions[name as keyof typeof functions];
   if (name === 'create_game') {
     const settings = args.p_settings as { map_id?: unknown } | undefined;
     if (settings?.map_id !== undefined && !Object.hasOwn(catalogue, String(settings.map_id))) {
@@ -74,15 +41,15 @@ export async function callFunction(
   const call = `public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`;
   // A list of rows as JSON, or the one value as JSON (null for a function that returns nothing).
   const sql =
-    returns === 'rows'
+    shape === 'rows'
       ? `select coalesce(json_agg(t), '[]') as v from ${call} t`
       : `select to_json(${call}) as v`;
   return asPlayer(playerId, async (db) => (await db.query(sql, params)).rows[0].v);
 }
 
 export async function read(playerId: string, name: string, param?: string): Promise<unknown[]> {
-  const query = reads[name];
-  if (!query) throw new GameError('Nothing to read there', 404);
+  if (!Object.hasOwn(reads, name)) throw new GameError('Nothing to read there', 404);
+  const { query } = reads[name as keyof typeof reads];
   const params = query.includes('$1') ? [param ?? null] : [];
   return asPlayer(playerId, async (db) => {
     const { rows } = await db.query(
