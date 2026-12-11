@@ -1,5 +1,6 @@
 import { pool } from './db.ts';
 import { catalogue } from '@accords/maps/data';
+import { playComputers } from './computers.ts';
 import { adjudicate, pendingNations, type GameState, type Order } from '@accords/engine';
 
 // Resolves a Phase with the rules engine when it is ready: its Deadline has passed, or every Seat
@@ -15,10 +16,17 @@ export type Outcome = {
   next_phase_id?: string;
 };
 
-type Seat = { id: string; nation: string; user_id: string | null };
+type Seat = { id: string; nation: string; kind: string; user_id: string | null };
 type OrderRow = { seat_id: string; orders: Order[]; submitted: boolean };
 
 export async function resolvePhase(phaseId: string): Promise<Outcome> {
+  // Computers submit first, so a Phase never waits on them.
+  // A failure here must not block resolution: the Computer then gets the engine's default Orders.
+  try {
+    await playComputers(phaseId);
+  } catch (e) {
+    console.error(`Computers could not play Phase ${phaseId}:`, e);
+  }
   const skip = (reason: string): Outcome => ({ phase_id: phaseId, resolved: false, reason });
   const { rows } = await pool.query<{
     state_before: GameState;
@@ -35,7 +43,7 @@ export async function resolvePhase(phaseId: string): Promise<Outcome> {
   }>(
     `select p.state_before, p.deadline::text, p.deadline <= now() as due, p.resolved_at,
        g.map_id, g.status, g.paused, g.current_phase_id = p.id as current,
-       (select json_agg(s) from (select id, nation, user_id from public.seats
+       (select json_agg(s) from (select id, nation, kind, user_id from public.seats
           where game_id = p.game_id) s) as seats,
        (select coalesce(json_agg(o), '[]') from (select seat_id, orders, submitted
           from public.orders where phase_id = p.id) o) as orders,
@@ -65,13 +73,13 @@ export async function resolvePhase(phaseId: string): Promise<Outcome> {
     waiting.every((s) => bySeat.get(s.id)?.submitted) && (waiting.length > 0 || humansPlaying);
   if (!phase.due && !everyoneSubmitted) return skip('not ready');
 
-  // Orders saved but not submitted still count at the Deadline. Nations without a Player
-  // (Civil Disorder) never have Orders.
-  const humans = new Set(seats.filter((s) => s.user_id).map((s) => s.id));
-  const orders = saved.filter((o) => humans.has(o.seat_id)).flatMap((o) => o.orders);
+  // Orders saved but not submitted still count at the Deadline. Nations without a Player or a
+  // Computer (Civil Disorder) never have Orders.
+  const playing = new Set(seats.filter((s) => s.user_id || s.kind === 'computer').map((s) => s.id));
+  const orders = saved.filter((o) => playing.has(o.seat_id)).flatMap((o) => o.orders);
   const position = {
     ...phase.state_before,
-    civilDisorder: seats.filter((s) => !s.user_id).map((s) => s.nation),
+    civilDisorder: seats.filter((s) => !s.user_id && s.kind === 'player').map((s) => s.nation),
   };
   const { results, nextState } = adjudicate(map, position, orders);
 

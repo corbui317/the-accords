@@ -6,6 +6,7 @@ import type { GameView } from './game-service';
 import { ApiError } from './api';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
+import { Channels } from './Channels';
 import { Countdown } from './Countdown';
 import { Link } from './Link';
 import { useOrderEntry } from './OrderPanel';
@@ -25,7 +26,8 @@ const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn',
 export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'map' | 'game'>('map');
+  const [tab, setTab] = useState<'map' | 'game' | 'channels'>('map');
+  const [unread, setUnread] = useState(0);
   const [viewId, setViewId] = useState<string | null>(null);
   const [reassign, setReassign] = useState('');
   // Results of past Phases, loaded when history opens them (a resolved Phase never changes).
@@ -267,7 +269,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       {active ? (
         <div className="game-layout">
           <div className="tabs" role="tablist" aria-label="Game views">
-            {(['map', 'game'] as const).map((t) => (
+            {(['map', 'game', 'channels'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -277,7 +279,12 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 aria-controls={`pane-${t}`}
                 onClick={() => setTab(t)}
               >
-                {t === 'map' ? 'Map' : 'Game'}
+                {t === 'map' ? 'Map' : t === 'game' ? 'Game' : 'Channels'}
+                {t === 'channels' && unread > 0 && (
+                  <span className="unread" aria-label={`${unread} unread`}>
+                    {unread}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -439,10 +446,15 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 </p>
                 <ul aria-label="Draw votes">
                   {seats
-                    .filter((s) => s.user_id && !stateNow?.eliminated.includes(s.nation))
+                    .filter(
+                      (s) =>
+                        (s.user_id || s.kind === 'computer') &&
+                        !stateNow?.eliminated.includes(s.nation),
+                    )
                     .map((s) => (
                       <li key={s.id}>
-                        {nationLabel(s.nation)}:{' '}
+                        {nationLabel(s.nation)}
+                        {s.kind === 'computer' && ' (Computer)'}:{' '}
                         {votes.get(s.id) === undefined
                           ? 'not voted'
                           : votes.get(s.id)
@@ -502,6 +514,12 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                         </button>{' '}
                         <button
                           type="button"
+                          onClick={() => act(() => games.handToComputer(id, s.nation))}
+                        >
+                          Hand {nationLabel(s.nation)} to a Computer
+                        </button>{' '}
+                        <button
+                          type="button"
                           onClick={() => act(() => games.leaveInCivilDisorder(id, s.nation))}
                         >
                           Leave {nationLabel(s.nation)} in Civil Disorder
@@ -531,10 +549,11 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   <select value={reassign} onChange={(e) => setReassign(e.target.value)}>
                     <option value="">Choose a Nation</option>
                     {seats
-                      .filter((s) => s.kind === 'player' && s.user_id !== userId)
+                      .filter((s) => s.user_id !== userId)
                       .map((s) => (
                         <option key={s.id} value={s.nation}>
                           {nationLabel(s.nation)}
+                          {s.kind === 'computer' ? ' (Computer)' : ''}
                         </option>
                       ))}
                   </select>
@@ -544,12 +563,30 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   disabled={!reassign}
                   onClick={() =>
                     act(async () => {
-                      await games.reassignNation(id, reassign);
+                      const computer =
+                        seats.find((s) => s.nation === reassign)?.kind === 'computer';
+                      await (computer
+                        ? games.handToPlayer(id, reassign)
+                        : games.reassignNation(id, reassign));
                       setReassign('');
                     })
                   }
                 >
                   Hand to a new Player
+                </button>{' '}
+                <button
+                  type="button"
+                  disabled={
+                    !reassign || seats.find((s) => s.nation === reassign)?.kind === 'computer'
+                  }
+                  onClick={() =>
+                    act(async () => {
+                      await games.handToComputer(id, reassign);
+                      setReassign('');
+                    })
+                  }
+                >
+                  Hand to a Computer
                 </button>
               </section>
             )}
@@ -573,6 +610,30 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               </>
             )}
           </div>
+          {mySeat && (
+            <div
+              className="pane channels-pane"
+              role="tabpanel"
+              id="pane-channels"
+              aria-labelledby="tab-channels"
+              data-active={tab === 'channels'}
+            >
+              <Channels
+                gameId={id}
+                nations={map.nations.filter((n) => seats.some((s) => s.nation === n.id))}
+                seats={seats}
+                myNation={mySeat.nation}
+                canSend={game.status === 'active'}
+                poll={game.status === 'active'}
+                visible={tab === 'channels' || !window.matchMedia('(max-width: 899px)').matches}
+                onUnread={setUnread}
+                phaseLabel={(phaseId) => {
+                  const p = played.find((x) => x.id === phaseId);
+                  return p ? `${seasonName[p.season]} ${p.year}, ${p.kind}` : '';
+                }}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <>

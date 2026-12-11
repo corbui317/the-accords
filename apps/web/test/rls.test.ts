@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anonymousClient, inviteCode, newPlayer } from './support';
+import { adminSql, anonymousClient, inviteCode, newPlayer } from './support';
 import type { TestPlayer } from './support';
 
 // Row-level security, tested by acting as different users through the same API the browser uses.
@@ -37,7 +37,7 @@ describe('who can read what', () => {
 
   it('a signed-out visitor reads none of it', async () => {
     const anon = anonymousClient();
-    for (const read of ['games', 'seats', 'phases', 'members', 'profiles']) {
+    for (const read of ['games', 'seats', 'phases', 'members', 'profiles', 'channels']) {
       await expect(anon('GET', `read/${read}?id=${gameId}`), read).rejects.toThrow('Not signed in');
     }
     await expect(anon('POST', 'rpc/create_game', { p_name: 'x', p_settings: {} })).rejects.toThrow(
@@ -69,5 +69,16 @@ describe('who can read what', () => {
 
   it('a non-member cannot start or claim in someone else’s Game', async () => {
     await expect(outsider.service.startGame(gameId)).rejects.toThrow('not in that Game');
+  });
+});
+
+describe('row-level security', () => {
+  it('is on for every table in the public schema', async () => {
+    const open = await adminSql<{ relname: string }>(
+      `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
+         and c.relname <> 'accords_migrations'`,
+    );
+    expect(open).toEqual([]);
   });
 });

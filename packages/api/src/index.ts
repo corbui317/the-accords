@@ -112,6 +112,31 @@ export type GameView = {
   arrived_by: unknown;
 } | null;
 
+export type ChannelKind = 'public' | 'private' | 'group';
+
+// A Channel with the Nations in it; a Player reads the Channels their Seat's Nation is in.
+export type ChannelRow = {
+  id: string;
+  game_id: string;
+  kind: ChannelKind;
+  // Only group Channels have one, and not always.
+  name: string | null;
+  created_at: string;
+  nations: string[];
+};
+
+export type MessageRow = {
+  id: string;
+  // Rises in the order messages were sent in the Game.
+  seq: number;
+  channel_id: string;
+  game_id: string;
+  sender: string;
+  phase_id: string;
+  body: string;
+  created_at: string;
+};
+
 type Shape = 'rows' | 'value';
 // The types ride along as an optional field that exists only for the compiler.
 type Op<A, R> = { shape: Shape; args: readonly string[]; types?: { args: A; result: R } };
@@ -141,6 +166,10 @@ export const functions = {
   set_paused: value<{ p_game: string; p_paused: boolean }, null>(['p_game', 'p_paused']),
   extend_deadline: value<{ p_game: string; p_minutes: number }, string>(['p_game', 'p_minutes']),
   reassign_nation: value<{ p_game: string; p_nation: string }, string>(['p_game', 'p_nation']),
+  // Hands a Nation (not the Host's own) to a Computer, which plays the open Phase at once.
+  hand_to_computer: value<{ p_game: string; p_nation: string }, null>(['p_game', 'p_nation']),
+  // Hands a Computer's Nation to a new Player; returns the invite code, like reassign_nation.
+  hand_to_player: value<{ p_game: string; p_nation: string }, string>(['p_game', 'p_nation']),
   leave_in_civil_disorder: value<{ p_game: string; p_nation: string }, null>([
     'p_game',
     'p_nation',
@@ -154,6 +183,29 @@ export const functions = {
   remove_push_subscription: value<{ p_endpoint: string }, null>(['p_endpoint']),
   game_view: value<{ p_game: string }, GameView>(['p_game']),
   seat_invites: rows<{ p_game: string }, SeatInvite[]>(['p_game']),
+  // Writes to a Channel (p_channel) or, with p_to, to the private Channel with that Nation, made by
+  // the first message. Returns the Channel.
+  send_message: value<
+    { p_game: string; p_body: string; p_channel?: string; p_to?: string },
+    string
+  >(['p_game', 'p_body', 'p_channel', 'p_to']),
+  // Messages in the Game after a seq (0 for all), from the Channels the Player is in.
+  channel_messages: rows<{ p_game: string; p_after: number }, MessageRow[]>(['p_game', 'p_after']),
+  // A group Channel of your Nation and at least two others (fixed for good), optionally named.
+  // Returns the Channel.
+  create_group_channel: value<
+    { p_game: string; p_nations: string[]; p_name?: string | undefined },
+    string
+  >(['p_game', 'p_nations', 'p_name']),
+  // Marks the Channel read for your Seat up to the last message (seq) you have been shown.
+  mark_channel_read: value<{ p_channel: string; p_upto: number }, null>(['p_channel', 'p_upto']),
+  // Unread messages per Channel in a Game, and per Game; Channels and Games with none are left out.
+  channel_unread: rows<{ p_game: string }, { channel_id: string; unread: number }[]>(['p_game']),
+  game_unread: rows<Record<string, never>, { game_id: string; unread: number }[]>([]),
+  // Mutes a Channel for your Seat: no push for its messages, though they still count as unread.
+  set_channel_muted: value<{ p_channel: string; p_muted: boolean }, null>(['p_channel', 'p_muted']),
+  // The Channels in a Game your Seat has muted.
+  muted_channels: rows<{ p_game: string }, string[]>(['p_game']),
 };
 
 type Read<R> = { query: string; types?: { row: R } };
@@ -173,6 +225,9 @@ export const reads = {
   ),
   orders: read<OrdersRow>('select * from public.orders where phase_id = $1'),
   draw_votes: read<DrawVote>('select * from public.draw_votes where phase_id = $1'),
+  channels: read<ChannelRow>(`select c.*, array(select cm.nation from public.channel_members cm
+              where cm.channel_id = c.id order by cm.nation) as nations
+            from public.channels c where c.game_id = $1 order by c.created_at`),
   push_subscriptions: read<PushSub & { user_id: string }>(
     'select endpoint, p256dh, auth, user_id from public.push_subscriptions',
   ),

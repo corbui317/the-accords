@@ -152,6 +152,7 @@ main > [role='alert'] {
 .paper,
 .game-over,
 .side-pane,
+.channels-pane,
 .order-panel {
   color: var(--ink);
   background: var(--paper) var(--paper-grain);
@@ -162,6 +163,7 @@ main > [role='alert'] {
 .paper a,
 .game-over a,
 .side-pane a,
+.channels-pane a,
 .order-panel a {
   color: var(--accent);
 }
@@ -237,6 +239,12 @@ main > [role='alert'] {
     grid-template-columns: minmax(0, 1fr) 22rem;
     align-items: start;
   }
+  .board-pane {
+    grid-row: span 2;
+  }
+  .channels-pane {
+    grid-column: 2;
+  }
   .pane[data-active='false'] {
     display: block;
   }
@@ -280,4 +288,82 @@ div.paper > button {
   display: block;
   width: 100%;
   margin-top: var(--space-2);
+}
+
+/* Channels: a list of conversations, then the messages as slips of paper. */
+.channel-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.channel-list button {
+  padding: 0.3rem 0.6rem;
+}
+.channel-list button[aria-pressed='true'] {
+  background: var(--cardboard);
+  box-shadow: inset 0 3px 5px #0005;
+  transform: translateY(2px);
+}
+.messages {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  max-height: 24rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.messages li {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-3);
+  background: #fffaf0;
+  border: 1px solid var(--paper-edge);
+  border-radius: 0.4rem;
+  max-width: 90%;
+  align-self: flex-start;
+}
+.messages li[data-mine='true'] {
+  align-self: flex-end;
+  background: #f1e3c4;
+}
+.messages .message-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.messages .quiet {
+  color: var(--ink-soft);
+  align-self: stretch;
+  max-width: none;
+  background: none;
+  border-style: dashed;
+}
+textarea {
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.6rem;
+  color: var(--ink);
+  background: #fffaf0;
+  border: 2px solid var(--paper-edge);
+  border-radius: 0.3rem;
+  resize: vertical;
+}
+textarea:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.unread {
+  display: inline-block;
+  min-width: 1.2rem;
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  border-radius: 0.6rem;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
 }

@@ -9,6 +9,8 @@ export { adjudicate } from './adjudicate.ts';
 export { legalBuilds, legalOrders } from './legal.ts';
 export { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from './intake.ts';
 export type { Intake, OrderProblem } from './intake.ts';
+export { computerOrders } from './computer.ts';
+export type { ComputerAdvice } from './computer.ts';
 export { validateMap } from './validate-map.ts';
 export type { MapProblem, MapProblemCode } from './validate-map.ts';
 

@@ -197,14 +197,14 @@ describe('starting a Game', () => {
     expect(deadline).toBeLessThan(Date.now() + 91 * 60_000);
   });
 
-  it('puts Computer Seats into Civil Disorder too', async () => {
+  it('leaves Computer Seats out of Civil Disorder', async () => {
     const host = await newPlayer('Host');
     const id = await host.service.createGame('Bots', { computer_nations: ['russia'] });
     await host.service.startGame(id);
     const [phase] = await host.service.listPhases(id);
     const state = phase?.state_before as { civilDisorder: string[] };
-    expect(state.civilDisorder).toContain('russia');
-    expect(state.civilDisorder).toHaveLength(6); // everyone but the Host's Seat
+    expect(state.civilDisorder).not.toContain('russia');
+    expect(state.civilDisorder).toHaveLength(5); // not the Host's Seat, not the Computer's
   });
 
   it('keeps claimed Nations in pick Games and deals the rest', async () => {

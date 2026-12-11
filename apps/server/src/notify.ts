@@ -66,6 +66,116 @@ function message(c: Candidate, now: number) {
   };
 }
 
+// Sends the payload to every device the Player turned notifications on for and records each push.
+// ok is false when every push service refused with a temporary error (so the caller may retry).
+async function deliver(
+  keys: Vapid | null,
+  userId: string,
+  phaseId: string | null,
+  kind: string,
+  payload: object,
+) {
+  const { rows: subs } = await pool.query<Sub>(
+    'select endpoint, p256dh, auth from public.push_subscriptions where user_id = $1',
+    [userId],
+  );
+  let ok = subs.length === 0;
+  let sent = 0;
+  for (const sub of subs) {
+    let status: 'sent' | 'gone' | 'failed' | 'fake' = 'fake';
+    if (keys) {
+      try {
+        status = (await sendWebPush(sub, payload, keys)).status;
+      } catch {
+        status = 'failed';
+      }
+    }
+    if (status === 'gone') {
+      await pool.query('delete from public.push_subscriptions where endpoint = $1', [sub.endpoint]);
+    }
+    if (status !== 'failed') ok = true;
+    if (status === 'sent' || status === 'fake') sent++;
+    await pool.query(
+      `insert into public.push_deliveries (user_id, phase_id, kind, endpoint, payload, status)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [userId, phaseId, kind, sub.endpoint, JSON.stringify(payload), status],
+    );
+  }
+  return { ok, sent };
+}
+
+type MessageCandidate = {
+  channel_id: string;
+  kind: 'public' | 'private' | 'group';
+  name: string | null;
+  nations: string[];
+  game_id: string;
+  game_name: string;
+  map_id: string;
+  seat_id: string;
+  nation: string;
+  user_id: string;
+  unread: number;
+  last_seq: string;
+  last_sender: string;
+  prev_seq: string | null;
+  prev_at: Date | null;
+};
+
+function messageNotice(c: MessageCandidate) {
+  const names = new Map(catalogue[c.map_id]?.nations.map((n) => [n.id, n.name]));
+  const nameOf = (id: string) => names.get(id) ?? id;
+  const others = c.nations.filter((n) => n !== c.nation).map(nameOf);
+  const channel =
+    c.kind === 'public'
+      ? 'Everyone'
+      : c.kind === 'private'
+        ? `Private with ${others.join(', ')}`
+        : (c.name ?? `Group with ${others.join(', ')}`);
+  return {
+    title: c.game_name,
+    body:
+      c.unread === 1
+        ? `${nameOf(c.last_sender)} wrote in ${channel}.`
+        : `${c.unread} new messages in ${channel}.`,
+    url: `/games/${c.game_id}`,
+    tag: `message-${c.channel_id}`,
+  };
+}
+
+// At most one push per Channel and Seat every 5 minutes (message_notification_candidates leaves out
+// the ones told more recently); what arrives in between waits for the next run.
+async function sendMessageNotifications(keys: Vapid | null): Promise<number> {
+  const { rows } = await pool.query<MessageCandidate>(
+    'select * from public.message_notification_candidates()',
+  );
+  let sent = 0;
+  for (const c of rows) {
+    // Claim first, so two overlapping runs cannot both send.
+    const claimed = await pool.query(
+      `insert into public.channel_notices (channel_id, seat_id, last_seq, notified_at)
+       values ($1, $2, $3, now())
+       on conflict (channel_id, seat_id) do update
+         set last_seq = excluded.last_seq, notified_at = now()
+         where public.channel_notices.notified_at <= now() - interval '5 minutes'
+           and public.channel_notices.last_seq < excluded.last_seq`,
+      [c.channel_id, c.seat_id, c.last_seq],
+    );
+    if (claimed.rowCount === 0) continue;
+    const delivered = await deliver(keys, c.user_id, null, 'message', messageNotice(c));
+    sent += delivered.sent;
+    if (!delivered.ok) {
+      await pool.query(
+        c.prev_at
+          ? 'update public.channel_notices set last_seq = $3, notified_at = $4 where channel_id = $1 and seat_id = $2'
+          : 'delete from public.channel_notices where channel_id = $1 and seat_id = $2',
+        c.prev_at ? [c.channel_id, c.seat_id, c.prev_seq, c.prev_at] : [c.channel_id, c.seat_id],
+      );
+    }
+  }
+  return sent;
+}
+
 export async function sendNotifications(): Promise<{ sent: number }> {
   const config = await pool.query(
     `select 1 from public.service_config where key = 'push_sender' and value = 'fake'`,
@@ -89,41 +199,17 @@ export async function sendNotifications(): Promise<{ sent: number }> {
     const map = catalogue[c.map_id];
     if (!map || !pendingNations(map, c.state_before).includes(c.nation)) continue;
 
-    const { rows: subs } = await pool.query<Sub>(
-      'select endpoint, p256dh, auth from public.push_subscriptions where user_id = $1',
-      [c.user_id],
-    );
     const payload = message(c, now);
-    let delivered = subs.length === 0;
-    for (const sub of subs) {
-      let status: 'sent' | 'gone' | 'failed' | 'fake' = 'fake';
-      if (keys) {
-        try {
-          status = (await sendWebPush(sub, payload, keys)).status;
-        } catch {
-          status = 'failed';
-        }
-      }
-      if (status === 'gone') {
-        await pool.query('delete from public.push_subscriptions where endpoint = $1', [
-          sub.endpoint,
-        ]);
-      }
-      if (status !== 'failed') delivered = true;
-      if (status === 'sent' || status === 'fake') sent++;
-      await pool.query(
-        `insert into public.push_deliveries (user_id, phase_id, kind, endpoint, payload, status)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [c.user_id, c.phase_id, c.kind, sub.endpoint, JSON.stringify(payload), status],
-      );
-    }
+    const delivered = await deliver(keys, c.user_id, c.phase_id, c.kind, payload);
+    sent += delivered.sent;
     // Every push service refused with a temporary error: free the claim so the next run retries.
-    if (!delivered) {
+    if (!delivered.ok) {
       await pool.query(
         'delete from public.notifications_sent where phase_id = $1 and seat_id = $2 and kind = $3',
         [c.phase_id, c.seat_id, c.kind],
       );
     }
   }
+  sent += await sendMessageNotifications(keys);
   return { sent };
 }
