@@ -38,6 +38,14 @@ describe('the Game view', () => {
     expect((await t.bo.service.gameView(t.gameId))?.my_orders?.orders).toEqual([]);
   });
 
+  it('has no Phase while the Game is in the lobby', async () => {
+    const gameId = await t.ada.service.createGame('Lobby');
+    const view = (await t.ada.service.gameView(gameId))!;
+    expect(view.phase).toBeNull();
+    expect(view.can_order).toBe(false);
+    expect(view.past_phases).toEqual([]);
+  });
+
   it('is null for someone who is not in the Game', async () => {
     expect(await t.out.service.gameView(t.gameId)).toBeNull();
   });

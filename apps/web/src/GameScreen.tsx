@@ -30,6 +30,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [reassign, setReassign] = useState('');
   // Results of past Phases, loaded when history opens them (a resolved Phase never changes).
   const [pastResults, setPastResults] = useState<Record<string, unknown>>({});
+  const requested = useRef(new Set<string>());
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
@@ -56,15 +57,33 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     const played = playedOf(data);
     const at = played.findIndex((p) => p.id === viewId);
     const wanted = [played[at], played[at - 1]].filter(
-      (p) => p?.resolved_at && p.id !== data.phase?.id && !(p.id in pastResults),
+      (p) =>
+        p?.resolved_at &&
+        p.id !== data.phase?.id &&
+        !(p.id in pastResults) &&
+        !requested.current.has(p.id),
     );
     for (const p of wanted) {
+      // Asked once: a refresh or another result arriving does not ask again while this one is out.
+      requested.current.add(p!.id);
       games
         .phaseResults(p!.id)
         .then((r) => setPastResults((all) => ({ ...all, [p!.id]: r })))
-        .catch((e: Error) => setError(e.message));
+        .catch((e: Error) => {
+          requested.current.delete(p!.id);
+          setError(e.message);
+        });
     }
   }, [data, viewId, pastResults]);
+
+  // A new Phase starts from the Orders saved for it: a refused list from the Phase before does
+  // not carry over.
+  const phaseIdNow = data?.phase?.id;
+  useEffect(() => {
+    refused.current = false;
+    setReasons({});
+    setDraft(null);
+  }, [phaseIdNow]);
 
   async function act(fn: () => Promise<unknown>) {
     setError('');

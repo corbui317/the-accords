@@ -253,7 +253,8 @@ begin
                   'profiles', jsonb_build_object('display_name', p.display_name))), '[]')
                 from public.game_members m
                 left join public.profiles p on p.id = m.user_id where m.game_id = p_game),
-    'phase', to_jsonb(ph),
+    -- A row variable that found no row is a row of nulls, not null: a Game in the lobby has no Phase.
+    'phase', case when ph.id is null then null else to_jsonb(ph) end,
     'my_orders', (select to_jsonb(o) from public.orders o
                   where v_open and o.phase_id = ph.id and o.seat_id = v_seat.id),
     'submissions', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -1662,6 +1663,8 @@ insert into public.map_starts (map_id, nations, state) values ('europe', array['
 -- and functions only where granted below.
 grant all on all tables in schema public to accords_player;
 revoke all on public.accounts, public.server_secrets from accords_player;
+-- Tables later migrations make are reached the same way (row-level security decides).
+alter default privileges in schema public grant all on tables to accords_player;
 
 REVOKE ALL ON FUNCTION public.candidate_phases() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.claim_nation(p_game uuid, p_nation text) FROM PUBLIC;

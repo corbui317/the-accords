@@ -27,7 +27,8 @@ export async function callFunction(
   const { shape } = functions[name as keyof typeof functions];
   if (name === 'create_game') {
     const settings = args.p_settings as { map_id?: unknown } | undefined;
-    if (settings?.map_id !== undefined && !Object.hasOwn(catalogue, String(settings.map_id))) {
+    // No map_id (or null) means the database's default Map.
+    if (settings?.map_id != null && !Object.hasOwn(catalogue, String(settings.map_id))) {
       throw new GameError('Unknown Map');
     }
   }
