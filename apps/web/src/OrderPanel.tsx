@@ -113,11 +113,16 @@ export function useOrderEntry(opts: {
   const marks: Mark[] = [];
   for (const o of orders) {
     if (o.kind === 'move' || o.kind === 'retreat') {
-      marks.push({ kind: 'move', from: o.unit.province, to: o.to });
+      marks.push({ kind: 'move', nation: o.nation, from: o.unit.province, to: o.to });
     } else if (o.kind === 'support') {
-      marks.push({ kind: 'support', from: o.unit.province, to: o.to ?? o.target.province });
+      marks.push({
+        kind: 'support',
+        nation: o.nation,
+        from: o.unit.province,
+        to: o.to ?? o.target.province,
+      });
     } else if (o.kind === 'convoy') {
-      marks.push({ kind: 'convoy', from: o.unit.province, to: o.to });
+      marks.push({ kind: 'convoy', nation: o.nation, from: o.unit.province, to: o.to });
     }
   }
   if (sel) {

@@ -32,7 +32,7 @@ export function Notifications() {
   }
 
   return (
-    <>
+    <div className="paper">
       <h1>Notifications</h1>
       {state === null ? !error && <p>Loading…</p> : <p role="status">{explanation[state]}</p>}
       {(state === 'off' || state === 'blocked') && (
@@ -46,6 +46,6 @@ export function Notifications() {
         </button>
       )}
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }

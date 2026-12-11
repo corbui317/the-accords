@@ -37,7 +37,7 @@ export function Security({ me, onChange }: { me: Me; onChange: (me: Me) => void 
   }
 
   return (
-    <section aria-labelledby="security">
+    <section className="paper" aria-labelledby="security">
       <h2 id="security">Security</h2>
       {me.twoFactor ? (
         <>

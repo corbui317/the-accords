@@ -32,7 +32,7 @@ export function Operator() {
   }
 
   return (
-    <section aria-labelledby="operator">
+    <section className="paper" aria-labelledby="operator">
       <h2 id="operator">Operator</h2>
       {reset && (
         <p role="status">

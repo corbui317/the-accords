@@ -6,37 +6,37 @@
     {
       "id": "england",
       "name": "England",
-      "color": "#7a1f3d"
+      "color": "#2a4d8f"
     },
     {
       "id": "france",
       "name": "France",
-      "color": "#2b6cb0"
+      "color": "#7fb3dc"
     },
     {
       "id": "germany",
       "name": "Germany",
-      "color": "#4a4a4a"
+      "color": "#4b4b4b"
     },
     {
       "id": "italy",
       "name": "Italy",
-      "color": "#2f855a"
+      "color": "#3f9a6d"
     },
     {
       "id": "austria",
       "name": "Austria-Hungary",
-      "color": "#c53030"
+      "color": "#b8432f"
     },
     {
       "id": "russia",
       "name": "Russia",
-      "color": "#d6d6d6"
+      "color": "#a8567a"
     },
     {
       "id": "turkey",
       "name": "Turkey",
-      "color": "#d69e2e"
+      "color": "#e0a526"
     }
   ],
   "provinces": [

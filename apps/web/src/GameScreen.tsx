@@ -137,12 +137,12 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   if (data === undefined) return <div aria-busy="true">{error || 'Loading…'}</div>;
   if (data === null) {
     return (
-      <>
+      <div className="paper">
         <h1>Game not found</h1>
         <p>
           <Link to="/">Back to your Games</Link>
         </p>
-      </>
+      </div>
     );
   }
 
@@ -166,6 +166,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       : `${seasonName[p.season]} ${p.year}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
+  const arrivedBy = played[viewIndex - 1]?.results as Results | null | undefined;
   const prompts = seatsToPrompt(game, seats, userId);
   const nationLabel = (nation: string) => nationName(europe.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
@@ -295,6 +296,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               state={boardState}
               highlights={mapHighlights}
               marks={mapMarks}
+              arrivals={arrivedBy ? resultMarks(arrivedBy) : []}
               onTap={mySeat && !closed && !past ? entry.tap : undefined}
             />
             {mySeat && game.status === 'active' && !past && entry.panel}
@@ -362,7 +364,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   !s.user_id &&
                   members.some((m) => m.user_id === userId);
                 return (
-                  <li key={s.id}>
+                  <li key={s.id} className="card">
                     <span
                       className="swatch"
                       aria-hidden="true"

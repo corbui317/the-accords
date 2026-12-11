@@ -34,18 +34,28 @@ test('the Game screen draws the starting position with Nation colours from the M
     await expect(unit).toHaveAttribute('data-nation', u.nation);
     await expect(unit).toHaveAttribute('data-type', u.type);
     const color = europe.nations.find((n) => n.id === u.nation)?.color;
-    await expect(unit.locator('> :first-child')).toHaveAttribute('fill', color as string);
+    await expect(unit.locator('[data-unit-icon]')).toHaveAttribute('fill', color as string);
   }
 
   // Supply Center markers: 34, the 22 home centers owned, in their Nation's colour.
-  await expect(board.locator('circle[data-supply-center]')).toHaveCount(34);
+  await expect(board.locator('path[data-supply-center]')).toHaveCount(34);
   for (const p of europe.provinces.filter((p) => p.home)) {
-    const marker = board.locator(`circle[data-supply-center="${p.id}"]`);
+    const marker = board.locator(`path[data-supply-center="${p.id}"]`);
     await expect(marker).toHaveAttribute('data-owner', p.home as string);
     const color = europe.nations.find((n) => n.id === p.home)?.color;
     await expect(marker).toHaveAttribute('fill', color as string);
   }
-  await expect(board.locator('circle[data-supply-center][data-owner=""]')).toHaveCount(12);
+  await expect(board.locator('path[data-supply-center][data-owner=""]')).toHaveCount(12);
+  // Unowned centers are a plain printed star: paper fill, not a Nation colour.
+  await expect(board.locator('path[data-supply-center][data-owner=""]').first()).toHaveAttribute(
+    'fill',
+    '#f3ecd8',
+  );
+
+  // The printed-board dressing.
+  for (const part of ['frame', 'compass-rose', 'title-plate', 'sea-waves']) {
+    await expect(board.locator(`[data-board-part="${part}"]`)).toHaveCount(1);
+  }
 
   if (info.project.name === 'phone') {
     // Map with tabs: the Map first, the Game panel behind a tab.
