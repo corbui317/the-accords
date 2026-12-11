@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { europe } from '@accords/maps';
+import { catalogue } from '@accords/maps';
+import type { MapData } from '@accords/engine';
 import type { NationAssignment } from './game-service';
 import { games } from './games';
 import { navigate } from './router';
@@ -30,7 +31,9 @@ function Length(props: { label: string; value: number; onChange: (n: number) => 
   );
 }
 
-export function NewGame() {
+export function NewGame({ maps = Object.values(catalogue) }: { maps?: MapData[] }) {
+  const [mapId, setMapId] = useState(maps[0]?.id ?? '');
+  const map = maps.find((m) => m.id === mapId);
   const [name, setName] = useState('');
   const [assignment, setAssignment] = useState<NationAssignment>('random');
   const [orders, setOrders] = useState(DAY);
@@ -44,7 +47,7 @@ export function NewGame() {
     setError('');
     try {
       const id = await games.createGame(name, {
-        map_id: europe.id,
+        map_id: mapId,
         nation_assignment: assignment,
         orders_minutes: orders,
         retreats_minutes: retreats,
@@ -67,8 +70,19 @@ export function NewGame() {
         </label>
         <label>
           Map
-          <select disabled value={europe.id}>
-            <option value={europe.id}>{europe.name}</option>
+          <select
+            disabled={maps.length < 2}
+            value={mapId}
+            onChange={(e) => {
+              setMapId(e.target.value);
+              setComputers([]);
+            }}
+          >
+            {maps.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
           </select>
         </label>
         <Length label="Orders Phase length" value={orders} onChange={setOrders} />
@@ -86,7 +100,7 @@ export function NewGame() {
         </label>
         <fieldset>
           <legend>Computer Seats</legend>
-          {europe.nations.map((n) => (
+          {map?.nations.map((n) => (
             <label key={n.id}>
               <input
                 type="checkbox"

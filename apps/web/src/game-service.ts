@@ -28,6 +28,7 @@ export type GamePreview = {
   is_member: boolean;
   // Set when the link hands over one Nation of a Game in play.
   seat_nation: string | null;
+  map_id: string;
 };
 
 export type GameRow = {

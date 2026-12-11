@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { pool, serverSecret } from './db.ts';
-import { maps } from './game.ts';
+import { catalogue } from '@accords/maps/data';
 import { pendingNations, type GameState } from '@accords/engine';
 import { sendWebPush, vapidPublicKey } from './webpush.ts';
 import type { Vapid } from './webpush.ts';
@@ -86,7 +86,7 @@ export async function sendNotifications(): Promise<{ sent: number }> {
     );
     if (claimed.rowCount === 0) continue;
     // Only Nations with something to order are told (no Units to retreat means nothing to do).
-    const map = maps[c.map_id];
+    const map = catalogue[c.map_id];
     if (!map || !pendingNations(map, c.state_before).includes(c.nation)) continue;
 
     const { rows: subs } = await pool.query<Sub>(

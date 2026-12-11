@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import type { GameState, MapData, Unit } from '@accords/engine';
-import { europeArt } from '@accords/maps';
 import type { MapArt } from '@accords/maps';
 import {
   BoardDefs,
@@ -101,7 +100,7 @@ const highlightStroke: Record<Highlight, string> = {
 export function Board({
   map,
   state,
-  art = europeArt,
+  art,
   highlights = {},
   marks = [],
   arrivals = [],
@@ -109,7 +108,7 @@ export function Board({
 }: {
   map: MapData;
   state: GameState;
-  art?: MapArt;
+  art: MapArt;
   /** Province id to emphasis, for order entry. */
   highlights?: Record<string, Highlight>;
   /** Orders drawn as lines between Provinces. */

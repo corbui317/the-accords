@@ -1,5 +1,5 @@
 import { pool } from './db.ts';
-import { maps } from './game.ts';
+import { catalogue } from '@accords/maps/data';
 import { adjudicate, pendingNations, type GameState, type Order } from '@accords/engine';
 
 // Resolves a Phase with the rules engine when it is ready: its Deadline has passed, or every Seat
@@ -50,7 +50,7 @@ export async function resolvePhase(phaseId: string): Promise<Outcome> {
   if (phase.status !== 'active') return skip('Game not in play');
   if (phase.paused) return skip('Game paused');
   if (!phase.current) return skip('not the current Phase');
-  const map = maps[phase.map_id];
+  const map = catalogue[phase.map_id];
   if (!map) return skip('unknown Map');
 
   const { seats, orders: saved } = phase;

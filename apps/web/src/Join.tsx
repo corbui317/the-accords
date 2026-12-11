@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GamePreview } from './game-service';
-import { europe } from '@accords/maps';
+import { catalogue } from '@accords/maps';
 import { games, nationName } from './games';
 import { navigate } from './router';
 
@@ -44,8 +44,10 @@ export function Join({ code }: { code: string }) {
       {preview?.seat_nation ? (
         <p>
           {preview.host_name} invites you to take over{' '}
-          <strong>{nationName(europe.nations, preview.seat_nation)}</strong> in{' '}
-          <strong>{preview.name}</strong>.
+          <strong>
+            {nationName(catalogue[preview.map_id]?.nations ?? [], preview.seat_nation)}
+          </strong>{' '}
+          in <strong>{preview.name}</strong>.
         </p>
       ) : (
         preview && (
@@ -62,7 +64,7 @@ export function Join({ code }: { code: string }) {
       ) : (
         <button type="button" onClick={join}>
           {preview?.seat_nation
-            ? `Take over ${nationName(europe.nations, preview.seat_nation)}`
+            ? `Take over ${nationName(catalogue[preview.map_id]?.nations ?? [], preview.seat_nation)}`
             : 'Join Game'}
         </button>
       )}

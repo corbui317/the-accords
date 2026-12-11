@@ -27,7 +27,8 @@ function instructions(phase: GameState['phase'] | undefined, delta: number): str
  * choice comes from the engine's legal Orders, so an illegal Order cannot be built.
  */
 export function useOrderEntry(opts: {
-  map: MapData;
+  /** Not known until the Game has loaded. */
+  map: MapData | undefined;
   state: GameState | undefined;
   nation: string;
   orders: Order[];
@@ -44,7 +45,7 @@ export function useOrderEntry(opts: {
   const winter = state?.phase === 'adjustments';
   const delta = state && winter ? adjustment(state, nation) : 0;
   const builds = useMemo(
-    () => (state ? legalBuilds(map, state, nation) : []),
+    () => (map && state ? legalBuilds(map, state, nation) : []),
     [map, state, nation],
   );
   const placedBuilds = orders.filter((o) => o.kind === 'build');
@@ -52,7 +53,7 @@ export function useOrderEntry(opts: {
   const buildsLeft = Math.max(0, delta) - placedBuilds.length;
   const disbandsLeft = Math.max(0, -delta) - placedDisbands.length;
   const units = useMemo(() => {
-    if (!state) return [];
+    if (!map || !state) return [];
     const all = orderableUnits(state, nation);
     if (!winter) return all;
     // In Winter only a Nation with too many Units may pick Units, and only up to its surplus.
@@ -70,7 +71,7 @@ export function useOrderEntry(opts: {
     [builds, buildsLeft, placedBuilds],
   );
   const options = useMemo(
-    () => (sel && state ? legalOrders(map, state, sel.unit) : []),
+    () => (map && sel && state ? legalOrders(map, state, sel.unit) : []),
     [map, state, sel],
   );
 
@@ -135,7 +136,7 @@ export function useOrderEntry(opts: {
     for (const p of sites) highlights[p] = p === site ? 'selected' : 'target';
   }
 
-  const panel = (
+  const panel = map && (
     <section aria-label="Your Orders" className="order-panel">
       <h2>Your Orders</h2>
       {disabled && <p>Orders are closed for this Phase.</p>}

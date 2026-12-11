@@ -1,5 +1,5 @@
-import { checkOrders, type GameState, type MapData } from '@accords/engine';
-import { europe } from '@accords/maps/data';
+import { checkOrders, type GameState } from '@accords/engine';
+import { catalogue } from '@accords/maps/data';
 import { asPlayer, pool } from './db.ts';
 
 // The game API. Every Player action is one Postgres function from apps/server/migrations, called
@@ -58,6 +58,12 @@ export async function callFunction(
 ): Promise<unknown> {
   const returns = functions[name];
   if (!returns) throw new GameError('No such function', 404);
+  if (name === 'create_game') {
+    const settings = args.p_settings as { map_id?: unknown } | undefined;
+    if (settings?.map_id !== undefined && !Object.hasOwn(catalogue, String(settings.map_id))) {
+      throw new GameError('Unknown Map');
+    }
+  }
   const keys = Object.keys(args);
   if (keys.some((k) => !/^p_[a-z0-9_]+$/.test(k))) throw new GameError('Bad argument name');
   // Named arguments; objects (a Game's settings) go as JSON.
@@ -87,8 +93,6 @@ export async function read(playerId: string, name: string, param?: string): Prom
   });
 }
 
-export const maps: Record<string, MapData> = { europe };
-
 const uuid = /^[0-9a-f-]{36}$/i;
 
 // Saves the Player's Orders for a Phase. The engine checks them first, so the server accepts
@@ -113,7 +117,7 @@ export async function saveOrders(
   const phase = rows[0];
   if (!phase) throw new GameError('No such Phase', 404);
   if (!phase.nation) throw new GameError('You do not hold a Seat in that Game', 403);
-  const map = maps[phase.map_id];
+  const map = catalogue[phase.map_id];
   if (!map) throw new GameError('Unknown Map');
   const checked = checkOrders(map, phase.state_before, phase.nation, body.orders);
   if (!checked.ok) {

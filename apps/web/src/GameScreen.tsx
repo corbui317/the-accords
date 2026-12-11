@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { europe } from '@accords/maps';
+import { artCatalogue, catalogue } from '@accords/maps';
 import { formatOrder, unitKeyOf } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
 import type {
@@ -111,7 +111,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const myOrders = draft ?? data?.mine?.orders ?? noOrders;
   if (pending.current === 0) latest.current = myOrders;
   const entry = useOrderEntry({
-    map: europe,
+    map: data ? catalogue[data.game.map_id] : undefined,
     state: stateNow,
     nation: mySeatNow?.nation ?? '',
     orders: myOrders,
@@ -169,6 +169,16 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   }
 
   const { game, seats, members, phases, submissions, drawVotes, invites } = data;
+  const map = catalogue[game.map_id];
+  const art = artCatalogue[game.map_id];
+  if (!map || !art) {
+    return (
+      <div className="paper">
+        <h1>Unknown Map</h1>
+        <p>This Game is played on a Map this server does not have.</p>
+      </div>
+    );
+  }
   const submitted = new Map(submissions.map((x) => [x.seat_id, x.submitted]));
   const iSubmitted = mySeatNow ? submitted.get(mySeatNow.id) === true : false;
   const isHost = game.host_id === userId;
@@ -190,13 +200,13 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
   const arrivedBy = played[viewIndex - 1]?.results as Results | null | undefined;
   const prompts = seatsToPrompt(game, seats, userId);
-  const nationLabel = (nation: string) => nationName(europe.nations, nation);
+  const nationLabel = (nation: string) => nationName(map.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
   // The end of the Game: the engine's winner, or a Draw shared by the Nations still in it.
   const endState = game.status === 'finished' ? stateNow : undefined;
   const drawShared =
     endState && !endState.winner
-      ? europe.nations.filter((n) => !endState.eliminated.includes(n.id)).map((n) => n.name)
+      ? map.nations.filter((n) => !endState.eliminated.includes(n.id)).map((n) => n.name)
       : [];
   const votes = new Map(drawVotes.map((v) => [v.seat_id, v.agree]));
   const canVote =
@@ -214,7 +224,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       </p>
       <h1>{game.name}</h1>
       <p>
-        {europe.name} ·{' '}
+        {map.name} ·{' '}
         {game.status === 'lobby'
           ? 'Waiting for Players'
           : game.status === 'finished'
@@ -228,8 +238,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
           <h2>Game over</h2>
           {endState.winner ? (
             <p>
-              Solo Victory: {nationName(europe.nations, endState.winner)} wins with more than half
-              of the Supply Centers.
+              Solo Victory: {nationName(map.nations, endState.winner)} wins with more than half of
+              the Supply Centers.
             </p>
           ) : (
             <p>The Game ended in a Draw, shared by {drawShared.join(', ')}.</p>
@@ -314,7 +324,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               </nav>
             )}
             <Board
-              map={europe}
+              map={map}
+              art={art}
               state={boardState}
               highlights={mapHighlights}
               marks={mapMarks}
@@ -342,7 +353,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                           className="swatch"
                           aria-hidden="true"
                           style={{
-                            background: europe.nations.find((n) => n.id === r.order.nation)?.color,
+                            background: map.nations.find((n) => n.id === r.order.nation)?.color,
                           }}
                         />
                         {formatOrder(r.order)}: <strong>{r.outcome}</strong>
@@ -390,9 +401,9 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                     <span
                       className="swatch"
                       aria-hidden="true"
-                      style={{ background: europe.nations.find((n) => n.id === s.nation)?.color }}
+                      style={{ background: map.nations.find((n) => n.id === s.nation)?.color }}
                     />
-                    {nationName(europe.nations, s.nation)}: {who}
+                    {nationName(map.nations, s.nation)}: {who}
                     {s.user_id === userId && ' (you)'}
                     {game.status === 'active' && s.user_id && (
                       <strong data-submitted={submitted.get(s.id) === true}>
@@ -417,7 +428,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                         type="button"
                         onClick={() => act(() => games.claimNation(id, s.nation))}
                       >
-                        Claim {nationName(europe.nations, s.nation)}
+                        Claim {nationName(map.nations, s.nation)}
                       </button>
                     )}
                   </li>
@@ -549,7 +560,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             )}
             {game.status === 'active' && mySeat && (
               <>
-                <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+                <p>You are {nationName(map.nations, mySeat.nation)}.</p>
                 {!closed && (
                   <button
                     type="button"
@@ -598,9 +609,9 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   <span
                     className="swatch"
                     aria-hidden="true"
-                    style={{ background: europe.nations.find((n) => n.id === s.nation)?.color }}
+                    style={{ background: map.nations.find((n) => n.id === s.nation)?.color }}
                   />
-                  {nationName(europe.nations, s.nation)}: {who}
+                  {nationName(map.nations, s.nation)}: {who}
                   {s.user_id === userId && ' (you)'}
                   {boardState && (
                     <small>
@@ -618,7 +629,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                       type="button"
                       onClick={() => act(() => games.claimNation(id, s.nation))}
                     >
-                      Claim {nationName(europe.nations, s.nation)}
+                      Claim {nationName(map.nations, s.nation)}
                     </button>
                   )}
                 </li>
@@ -626,7 +637,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             })}
           </ul>
           {game.status === 'active' && mySeat && (
-            <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+            <p>You are {nationName(map.nations, mySeat.nation)}.</p>
           )}
         </>
       )}
