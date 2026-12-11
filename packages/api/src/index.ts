@@ -119,6 +119,8 @@ export type ChannelRow = {
   id: string;
   game_id: string;
   kind: ChannelKind;
+  // Only group Channels have one, and not always.
+  name: string | null;
   created_at: string;
   nations: string[];
 };
@@ -185,6 +187,17 @@ export const functions = {
   >(['p_game', 'p_body', 'p_channel', 'p_to']),
   // Messages in the Game after a seq (0 for all), from the Channels the Player is in.
   channel_messages: rows<{ p_game: string; p_after: number }, MessageRow[]>(['p_game', 'p_after']),
+  // A group Channel of your Nation and at least two others (fixed for good), optionally named.
+  // Returns the Channel.
+  create_group_channel: value<
+    { p_game: string; p_nations: string[]; p_name?: string | undefined },
+    string
+  >(['p_game', 'p_nations', 'p_name']),
+  // Marks the Channel read up to now for your Seat.
+  mark_channel_read: value<{ p_channel: string }, null>(['p_channel']),
+  // Unread messages per Channel in a Game, and per Game; Channels and Games with none are left out.
+  channel_unread: rows<{ p_game: string }, { channel_id: string; unread: number }[]>(['p_game']),
+  game_unread: rows<Record<string, never>, { game_id: string; unread: number }[]>([]),
 };
 
 type Read<R> = { query: string; types?: { row: R } };

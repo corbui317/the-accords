@@ -34,10 +34,10 @@ export async function callFunction(
   }
   const keys = Object.keys(args);
   if (keys.some((k) => !/^p_[a-z0-9_]+$/.test(k))) throw new GameError('Bad argument name');
-  // Named arguments; objects (a Game's settings) go as JSON.
+  // Named arguments; objects (a Game's settings) go as JSON, lists as Postgres arrays.
   const params = keys.map((k) => {
     const v = args[k];
-    return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v;
   });
   const call = `public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`;
   // A list of rows as JSON, or the one value as JSON (null for a function that returns nothing).

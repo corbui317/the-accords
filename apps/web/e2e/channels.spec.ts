@@ -62,3 +62,93 @@ test('two Players talk in private and in public, live, with Nation and Phase on 
   await expect(friend.getByRole('list', { name: 'Messages' })).toContainText('Greetings, all');
   await expect(friend.getByRole('list', { name: 'Messages' })).not.toContainText('Agreed.');
 });
+
+test('a group Channel shows unread counts that update live and clear on reading', async ({
+  browser,
+  baseURL,
+}) => {
+  const hostPage = await (await browser.newContext()).newPage();
+  await signUpNamed(hostPage, 'Hosta');
+  await hostPage.getByRole('link', { name: 'Create a Game' }).click();
+  await hostPage.getByLabel('Game name').fill('Council');
+  await hostPage.getByLabel('Nations').selectOption('pick');
+  await hostPage.getByRole('button', { name: 'Create Game' }).click();
+  await hostPage.getByRole('button', { name: 'Claim England' }).click();
+  await expect(hostPage.getByText('England: Hosta (you)')).toBeVisible();
+  const link = new URL(
+    new URL(await hostPage.getByLabel('Invite link').inputValue()).pathname,
+    baseURL!,
+  );
+
+  const joined: Page[] = [];
+  for (const [name, nation] of [
+    ['Friendo', 'France'],
+    ['Third', 'Germany'],
+  ] as const) {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto(link.toString());
+    await signUpNamed(page, name);
+    await page.getByRole('button', { name: 'Join Game' }).click();
+    await page.getByRole('button', { name: `Claim ${nation}` }).click();
+    joined.push(page);
+  }
+  const [friendPage, thirdPage] = joined as [Page, Page];
+  await hostPage.getByRole('button', { name: 'Start Game' }).click();
+  await expect(hostPage.getByTestId('board')).toBeVisible();
+  await friendPage.reload();
+  await expect(friendPage.getByTestId('board')).toBeVisible();
+  await thirdPage.reload();
+  await expect(thirdPage.getByTestId('board')).toBeVisible();
+
+  // England makes a group with France and Germany and writes in it.
+  const host = await openChannels(hostPage);
+  await host.getByRole('button', { name: 'New group' }).click();
+  await host.getByLabel('France').check();
+  await host.getByLabel('Germany').check();
+  await host.getByLabel('Group name').fill('Triple');
+  await host.getByRole('button', { name: 'Create group' }).click();
+  await host.getByLabel('Write a message').fill('Council of three');
+  await host.getByRole('button', { name: 'Send' }).click();
+  await expect(host.getByRole('list', { name: 'Messages' })).toContainText('Council of three');
+  // The writer has nothing unread.
+  await expect(host.getByLabel(/\d+ unread/)).toHaveCount(0);
+
+  // France, looking at the Map, sees the count arrive on its own: on the tab on a phone.
+  const tab = friendPage.getByRole('tab', { name: /Channels/ });
+  const friend = friendPage.getByRole('region', { name: 'Channels' });
+  if (await tab.isVisible()) {
+    await expect(tab.getByLabel('1 unread')).toBeVisible();
+  } else {
+    await expect(
+      friend.getByRole('button', { name: /Triple/ }).getByLabel('1 unread'),
+    ).toBeVisible();
+  }
+
+  // The Games list shows it too.
+  await thirdPage.goto('/');
+  await expect(thirdPage.getByRole('list', { name: 'Games' }).getByLabel('1 unread')).toBeVisible();
+
+  // Reading the Channel clears the count everywhere it was shown.
+  await openChannels(friendPage);
+  await friend.getByRole('button', { name: /Triple/ }).click();
+  await expect(friend.getByRole('list', { name: 'Messages' })).toContainText('Council of three');
+  await expect(friend.getByLabel(/\d+ unread/)).toHaveCount(0);
+  if (await tab.isVisible()) await expect(tab.getByLabel(/\d+ unread/)).toHaveCount(0);
+
+  // A second message counts again; Germany, who has not read, now has two.
+  await host.getByLabel('Write a message').fill('Second word');
+  await host.getByRole('button', { name: 'Send' }).click();
+  await thirdPage.reload();
+  await expect(thirdPage.getByRole('list', { name: 'Games' }).getByLabel('2 unread')).toBeVisible();
+  await thirdPage.getByRole('link', { name: 'Council' }).click();
+  await openChannels(thirdPage);
+  await thirdPage
+    .getByRole('region', { name: 'Channels' })
+    .getByRole('button', { name: /Triple/ })
+    .click();
+  await thirdPage.goto('/');
+  await expect(thirdPage.getByRole('link', { name: 'Council' })).toBeVisible();
+  await expect(thirdPage.getByRole('list', { name: 'Games' }).getByLabel(/\d+ unread/)).toHaveCount(
+    0,
+  );
+});

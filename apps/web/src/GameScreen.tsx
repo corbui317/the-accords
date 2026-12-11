@@ -27,6 +27,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'map' | 'game' | 'channels'>('map');
+  const [unread, setUnread] = useState(0);
   const [viewId, setViewId] = useState<string | null>(null);
   const [reassign, setReassign] = useState('');
   // Results of past Phases, loaded when history opens them (a resolved Phase never changes).
@@ -279,6 +280,11 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 onClick={() => setTab(t)}
               >
                 {t === 'map' ? 'Map' : t === 'game' ? 'Game' : 'Channels'}
+                {t === 'channels' && unread > 0 && (
+                  <span className="unread" aria-label={`${unread} unread`}>
+                    {unread}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -589,6 +595,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 myNation={mySeat.nation}
                 canSend={game.status === 'active'}
                 poll={game.status === 'active'}
+                visible={tab === 'channels' || !window.matchMedia('(max-width: 899px)').matches}
+                onUnread={setUnread}
                 phaseLabel={(phaseId) => {
                   const p = played.find((x) => x.id === phaseId);
                   return p ? `${seasonName[p.season]} ${p.year}, ${p.kind}` : '';

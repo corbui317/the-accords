@@ -5,8 +5,9 @@ import { games, nationName } from './games';
 const pollMs = 3000;
 const maxLength = 2000;
 
-// The Game's Channels: the public one and a private one with each other Nation. Arrives by polling
-// for messages after the last one seen.
+// The Game's Channels: the public one, a private one with each other Nation and any group Channels.
+// Arrives by polling for messages after the last one seen. A Channel that is open while this is
+// visible counts as read.
 export function Channels({
   gameId,
   nations,
@@ -14,6 +15,8 @@ export function Channels({
   myNation,
   canSend,
   poll,
+  visible,
+  onUnread,
   phaseLabel,
 }: {
   gameId: string;
@@ -23,20 +26,33 @@ export function Channels({
   canSend: boolean;
   // Whether new messages can still arrive (the Game is in play).
   poll: boolean;
+  // Whether the Player can see this panel now (on a phone, only on its tab).
+  visible: boolean;
+  // The messages from others not read yet, in all Channels.
+  onUnread: (total: number) => void;
   phaseLabel: (phaseId: string) => string;
 }) {
   const [channels, setChannels] = useState<ChannelRow[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
-  // 'public', or `to:<nation>` for the private Channel with that Nation (it may not exist yet).
+  // 'public', `to:<nation>` for the private Channel with that Nation (it may not exist yet), or
+  // `ch:<id>` for a group Channel.
   const [open, setOpen] = useState('public');
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [unread, setUnread] = useState<Record<string, number>>({});
+  const [grouping, setGrouping] = useState(false);
+  const [members, setMembers] = useState<string[]>([]);
+  const [groupName, setGroupName] = useState('');
   const lastSeq = useRef(0);
   const known = useRef(new Set<string>());
   const log = useRef<HTMLOListElement>(null);
 
   const refresh = useCallback(async () => {
+    // Counted before the messages are read, so a message that arrives between the two is never
+    // marked read without having been shown.
+    const counts = await games.unreadCounts(gameId);
     const fresh = await games.listMessages(gameId, lastSeq.current);
+    setUnread(Object.fromEntries(counts.map((c) => [c.channel_id, c.unread])));
     // A message in a Channel not listed yet means someone just started it.
     const unknown = fresh.some((m) => !known.current.has(m.channel_id));
     if (unknown || lastSeq.current === 0) {
@@ -61,6 +77,9 @@ export function Channels({
     return () => clearInterval(timer);
   }, [refresh, poll]);
 
+  const total = Object.values(unread).reduce((a, b) => a + b, 0);
+  useEffect(() => onUnread(total), [onUnread, total]);
+
   const others = nations.filter((n) => n.id !== myNation);
   const privateWith = (nation: string) =>
     channels.find(
@@ -69,14 +88,32 @@ export function Channels({
   const channel =
     open === 'public'
       ? channels.find((c) => c.kind === 'public')
-      : privateWith(open.slice('to:'.length));
+      : open.startsWith('ch:')
+        ? channels.find((c) => c.id === open.slice('ch:'.length))
+        : privateWith(open.slice('to:'.length));
+  const groups = channels.filter((c) => c.kind === 'group');
   const shown = channel ? messages.filter((m) => m.channel_id === channel.id) : [];
-  const withNation = open === 'public' ? undefined : open.slice('to:'.length);
+  const withNation = open.startsWith('to:') ? open.slice('to:'.length) : undefined;
   const label = (nation: string) => {
     const seat = seats.find((s) => s.nation === nation);
     const empty = seat && seat.kind === 'player' && !seat.user_id;
     return nationName(nations, nation) + (empty ? ' (unoccupied)' : '');
   };
+
+  const groupLabel = (c: ChannelRow) =>
+    c.name ??
+    c.nations
+      .filter((n) => n !== myNation)
+      .map((n) => nationName(nations, n))
+      .join(', ');
+
+  // Reading the open Channel clears its count.
+  const openUnread = channel ? (unread[channel.id] ?? 0) : 0;
+  useEffect(() => {
+    if (!visible || !channel || openUnread === 0) return;
+    setUnread((u) => ({ ...u, [channel.id]: 0 }));
+    games.markChannelRead(channel.id).catch((e: Error) => setError(e.message));
+  }, [visible, channel, openUnread]);
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
@@ -99,22 +136,107 @@ export function Channels({
     }
   }
 
+  async function createGroup() {
+    setError('');
+    try {
+      const id = await games.createGroupChannel(gameId, members, groupName.trim() || undefined);
+      setGrouping(false);
+      setMembers([]);
+      setGroupName('');
+      await refresh();
+      setOpen(`ch:${id}`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   return (
     <section aria-label="Channels">
       <h2>Channels</h2>
       <ul className="channel-list" aria-label="Conversations">
         {[
-          { key: 'public', name: 'Everyone' },
-          ...others.map((n) => ({ key: `to:${n.id}`, name: label(n.id) })),
-        ].map((c) => (
-          <li key={c.key}>
-            <button type="button" aria-pressed={open === c.key} onClick={() => setOpen(c.key)}>
-              {c.name}
-            </button>
-          </li>
-        ))}
+          { key: 'public', name: 'Everyone', id: channels.find((x) => x.kind === 'public')?.id },
+          ...groups.map((c) => ({ key: `ch:${c.id}`, name: groupLabel(c), id: c.id })),
+          ...others.map((n) => ({
+            key: `to:${n.id}`,
+            name: label(n.id),
+            id: privateWith(n.id)?.id,
+          })),
+        ].map((c) => {
+          const id = c.id;
+          const n = id ? (unread[id] ?? 0) : 0;
+          return (
+            <li key={c.key}>
+              <button type="button" aria-pressed={open === c.key} onClick={() => setOpen(c.key)}>
+                {c.name}
+                {n > 0 && (
+                  <span className="unread" aria-label={`${n} unread`}>
+                    {n}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      <h3>{withNation ? `Private with ${label(withNation)}` : 'Everyone'}</h3>
+      {canSend &&
+        (grouping ? (
+          <form
+            aria-label="New group"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void createGroup();
+            }}
+          >
+            <fieldset>
+              <legend>Talk with at least two other Nations</legend>
+              {others.map((n) => (
+                <label key={n.id}>
+                  <input
+                    type="checkbox"
+                    checked={members.includes(n.id)}
+                    onChange={(e) =>
+                      setMembers((m) =>
+                        e.target.checked ? [...m, n.id] : m.filter((x) => x !== n.id),
+                      )
+                    }
+                  />{' '}
+                  {label(n.id)}
+                </label>
+              ))}
+            </fieldset>
+            <label>
+              Group name (optional)
+              <input
+                value={groupName}
+                maxLength={60}
+                onChange={(e) => setGroupName(e.target.value)}
+              />
+            </label>
+            <button type="submit" disabled={members.length < 2}>
+              Create group
+            </button>{' '}
+            <button type="button" onClick={() => setGrouping(false)}>
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setGrouping(true)}>
+            New group
+          </button>
+        ))}
+      <h3>
+        {withNation
+          ? `Private with ${label(withNation)}`
+          : channel?.kind === 'group'
+            ? `Group: ${groupLabel(channel)}`
+            : 'Everyone'}
+      </h3>
+      {channel?.kind === 'group' && (
+        <p>
+          <small>With {channel.nations.map((n) => nationName(nations, n)).join(', ')}</small>
+        </p>
+      )}
       <ol className="messages" aria-label="Messages" ref={log}>
         {shown.map((m) => (
           <li key={m.id} data-mine={m.sender === myNation}>

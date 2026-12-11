@@ -95,6 +95,14 @@ export function gameService(call: Api) {
     // The messages you can read in a Game after a seq (0 for all), oldest first.
     listMessages: (gameId: string, after = 0) =>
       rpc('channel_messages', { p_game: gameId, p_after: after }),
+    // A group Channel with you and at least two other Nations; the members never change.
+    createGroupChannel: (gameId: string, nations: string[], name?: string) =>
+      rpc('create_group_channel', { p_game: gameId, p_nations: nations, p_name: name }),
+    // Marks a Channel read (up to now) for your Seat.
+    markChannelRead: (channelId: string) => rpc('mark_channel_read', { p_channel: channelId }),
+    // Unread messages per Channel in a Game, and per Game; none left out.
+    unreadCounts: (gameId: string) => rpc('channel_unread', { p_game: gameId }),
+    gameUnread: () => rpc('game_unread', {}),
     // The Channels your Seat's Nation is in.
     listChannels: (gameId: string) => read('channels', gameId),
     // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.
