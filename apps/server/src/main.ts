@@ -259,7 +259,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       throw new AccountError('A display name is 1 to 40 characters');
     }
     await asPlayer(player.id, (db) =>
-      db.query('update public.profiles set display_name = $1 where id = auth.uid()', [displayName]),
+      db.query('update public.profiles set display_name = $1 where id = public.current_player()', [
+        displayName,
+      ]),
     );
     return json(res, 200, { ...player, displayName });
   }
