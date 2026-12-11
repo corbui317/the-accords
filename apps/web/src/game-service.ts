@@ -103,6 +103,10 @@ export function gameService(call: Api) {
     // Unread messages per Channel in a Game, and per Game; none left out.
     unreadCounts: (gameId: string) => rpc('channel_unread', { p_game: gameId }),
     gameUnread: () => rpc('game_unread', {}),
+    // Mutes or unmutes a Channel for your Seat (no push; unread still counts).
+    setChannelMuted: (channelId: string, muted: boolean) =>
+      rpc('set_channel_muted', { p_channel: channelId, p_muted: muted }),
+    mutedChannels: (gameId: string) => rpc('muted_channels', { p_game: gameId }),
     // The Channels your Seat's Nation is in.
     listChannels: (gameId: string) => read('channels', gameId),
     // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.

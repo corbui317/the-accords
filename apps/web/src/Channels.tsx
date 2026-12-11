@@ -40,6 +40,7 @@ export function Channels({
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [unread, setUnread] = useState<Record<string, number>>({});
+  const [muted, setMuted] = useState<string[]>([]);
   const [grouping, setGrouping] = useState(false);
   const [members, setMembers] = useState<string[]>([]);
   const [groupName, setGroupName] = useState('');
@@ -50,7 +51,11 @@ export function Channels({
   const refresh = useCallback(async () => {
     // Counted before the messages are read, so a message that arrives between the two is never
     // marked read without having been shown.
-    const counts = await games.unreadCounts(gameId);
+    const [counts, mutedIds] = await Promise.all([
+      games.unreadCounts(gameId),
+      games.mutedChannels(gameId),
+    ]);
+    setMuted(mutedIds);
     const fresh = await games.listMessages(gameId, lastSeq.current);
     setUnread(Object.fromEntries(counts.map((c) => [c.channel_id, c.unread])));
     // A message in a Channel not listed yet means someone just started it.
@@ -132,6 +137,19 @@ export function Channels({
       setText('');
       await refresh();
     } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function mute(id: string, on: boolean) {
+    setError('');
+    const set = (to: boolean) =>
+      setMuted((m) => (to ? [...m.filter((x) => x !== id), id] : m.filter((x) => x !== id)));
+    set(on);
+    try {
+      await games.setChannelMuted(id, on);
+    } catch (e) {
+      set(!on);
       setError((e as Error).message);
     }
   }
@@ -232,6 +250,16 @@ export function Channels({
             ? `Group: ${groupLabel(channel)}`
             : 'Everyone'}
       </h3>
+      {channel && (
+        <label>
+          <input
+            type="checkbox"
+            checked={muted.includes(channel.id)}
+            onChange={(e) => void mute(channel.id, e.target.checked)}
+          />{' '}
+          Mute notifications for this Channel
+        </label>
+      )}
       {channel?.kind === 'group' && (
         <p>
           <small>With {channel.nations.map((n) => nationName(nations, n)).join(', ')}</small>

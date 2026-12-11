@@ -5,8 +5,10 @@ import { signUpNamed } from './support/sign-in';
 // On a phone Channels is a tab behind the Map; on a desktop it sits beside it.
 async function openChannels(page: Page) {
   const tab = page.getByRole('tab', { name: 'Channels' });
+  const region = page.getByRole('region', { name: 'Channels' });
+  await expect(tab.or(region)).toBeVisible();
   if (await tab.isVisible()) await tab.click();
-  return page.getByRole('region', { name: 'Channels' });
+  return region;
 }
 
 test('two Players talk in private and in public, live, with Nation and Phase on each message', async ({
@@ -56,6 +58,15 @@ test('two Players talk in private and in public, live, with Nation and Phase on 
   // The public Channel is a separate conversation.
   await host.getByRole('button', { name: 'Everyone' }).click();
   await expect(host.getByText('No messages yet.')).toBeVisible();
+
+  // Muting a Channel is kept.
+  await host.getByLabel('Mute notifications for this Channel').check();
+  await hostPage.reload();
+  await expect(hostPage.getByTestId('board')).toBeVisible();
+  const again = await openChannels(hostPage);
+  await again.getByRole('button', { name: 'Everyone' }).click();
+  await expect(again.getByLabel('Mute notifications for this Channel')).toBeChecked();
+  await again.getByLabel('Mute notifications for this Channel').uncheck();
   await host.getByLabel('Write a message').fill('Greetings, all');
   await host.getByRole('button', { name: 'Send' }).click();
   await friend.getByRole('button', { name: 'Everyone' }).click();

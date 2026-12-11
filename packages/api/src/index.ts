@@ -198,6 +198,10 @@ export const functions = {
   // Unread messages per Channel in a Game, and per Game; Channels and Games with none are left out.
   channel_unread: rows<{ p_game: string }, { channel_id: string; unread: number }[]>(['p_game']),
   game_unread: rows<Record<string, never>, { game_id: string; unread: number }[]>([]),
+  // Mutes a Channel for your Seat: no push for its messages, though they still count as unread.
+  set_channel_muted: value<{ p_channel: string; p_muted: boolean }, null>(['p_channel', 'p_muted']),
+  // The Channels in a Game your Seat has muted.
+  muted_channels: rows<{ p_game: string }, string[]>(['p_game']),
 };
 
 type Read<R> = { query: string; types?: { row: R } };

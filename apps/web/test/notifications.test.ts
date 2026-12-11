@@ -231,3 +231,121 @@ describe('who can see subscriptions', () => {
     expect(JSON.stringify(await ada.call('GET', 'push-key'))).not.toContain(stored!.value);
   });
 });
+
+describe('telling Players about new messages', () => {
+  const messageDeliveries = async (p: TestPlayer) =>
+    (await deliveriesTo(p.id)).filter((d) => d.kind === 'message');
+  const publicChannel = async (t: Awaited<ReturnType<typeof setup>>) =>
+    (await t.ada.service.listChannels(t.gameId))[0]!.id;
+  // Starts a Game and lets the new Phase notices go out first, so only message pushes follow.
+  async function started(watching: string[]) {
+    const t = await setup(watching);
+    await waitFor('the new Phase notices', async () => (await kinds(t.bo)).length >= 1);
+    await notifyNow();
+    return { ...t, channel: await publicChannel(t) };
+  }
+  const forgetWindow = () =>
+    adminSql(`update public.channel_notices set notified_at = now() - interval '6 minutes'`);
+
+  it('names the Channel and the sender, and opens the Game', async () => {
+    const t = await started(['bo']);
+    await t.ada.service.sendMessage(t.gameId, 'Hello', { channel: t.channel });
+    await waitFor('the push', async () => (await messageDeliveries(t.bo)).length === 1);
+    expect((await messageDeliveries(t.bo))[0]).toMatchObject({
+      status: 'fake',
+      payload: {
+        title: 'Notify night',
+        body: 'England wrote in Everyone.',
+        url: `/games/${t.gameId}`,
+      },
+    });
+  });
+
+  it('sends one push for two quick messages, and another after the window', async () => {
+    const t = await started(['bo']);
+    await t.ada.service.sendMessage(t.gameId, 'One', { channel: t.channel });
+    await t.cy.service.sendMessage(t.gameId, 'Two', { channel: t.channel });
+    await waitFor('the first push', async () => (await messageDeliveries(t.bo)).length === 1);
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(1);
+
+    await forgetWindow();
+    await t.ada.service.sendMessage(t.gameId, 'Three', { channel: t.channel });
+    await waitFor('the second push', async () => (await messageDeliveries(t.bo)).length === 2);
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(2);
+  });
+
+  it('holds back messages sent inside the window until it ends, then sends one push', async () => {
+    const t = await started(['bo']);
+    await t.ada.service.sendMessage(t.gameId, 'One', { channel: t.channel });
+    await waitFor('the first push', async () => (await messageDeliveries(t.bo)).length === 1);
+    await t.ada.service.sendMessage(t.gameId, 'Two', { channel: t.channel });
+    await t.cy.service.sendMessage(t.gameId, 'Three', { channel: t.channel });
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(1);
+    await forgetWindow();
+    await notifyNow();
+    const pushes = await messageDeliveries(t.bo);
+    expect(pushes).toHaveLength(2);
+    expect(pushes[1]?.payload.body).toBe('2 new messages in Everyone.');
+  });
+
+  it('does not tell the sender, a Seat that already read it, or a Player outside the Channel', async () => {
+    const t = await started(['ada', 'bo', 'cy']);
+    await t.ada.service.sendMessage(t.gameId, 'Psst', { nation: 'france' });
+    await waitFor('the push to Bo', async () => (await messageDeliveries(t.bo)).length === 1);
+    await notifyNow();
+    expect(await messageDeliveries(t.ada)).toHaveLength(0);
+    expect(await messageDeliveries(t.cy)).toHaveLength(0);
+    expect((await messageDeliveries(t.bo))[0]?.payload.body).toBe(
+      'England wrote in Private with England.',
+    );
+  });
+
+  it('does not tell a Seat what it read while the window was closed', async () => {
+    const t = await started(['bo']);
+    await t.ada.service.sendMessage(t.gameId, 'One', { channel: t.channel });
+    await waitFor('the first push', async () => (await messageDeliveries(t.bo)).length === 1);
+    await t.ada.service.sendMessage(t.gameId, 'Two', { channel: t.channel });
+    await t.bo.service.markChannelRead(t.channel);
+    await adminSql(`update public.channel_notices set notified_at = now() - interval '6 minutes'`);
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(1);
+  });
+
+  it('sends nothing for a muted Channel, which still counts unread, and tells again once unmuted', async () => {
+    const t = await started(['bo']);
+    await t.bo.service.setChannelMuted(t.channel, true);
+    expect(await t.bo.service.mutedChannels(t.gameId)).toEqual([t.channel]);
+    await t.ada.service.sendMessage(t.gameId, 'Hello', { channel: t.channel });
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(0);
+    expect(await t.bo.service.unreadCounts(t.gameId)).toEqual([
+      { channel_id: t.channel, unread: 1 },
+    ]);
+
+    await t.bo.service.setChannelMuted(t.channel, false);
+    expect(await t.bo.service.mutedChannels(t.gameId)).toEqual([]);
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(0);
+    await t.ada.service.sendMessage(t.gameId, 'Again', { channel: t.channel });
+    await waitFor('the push', async () => (await messageDeliveries(t.bo)).length === 1);
+  });
+
+  it('cannot mute a Channel the Player is not in', async () => {
+    const t = await started(['bo']);
+    const dee = await newPlayer('Dee');
+    await expect(dee.service.setChannelMuted(t.channel, true)).rejects.toThrow(
+      /not in that Channel/,
+    );
+  });
+
+  it('tells nobody for a Seat without a Player', async () => {
+    const t = await started(['bo']);
+    await t.ada.service.leaveInCivilDisorder(t.gameId, 'france');
+    await t.ada.service.sendMessage(t.gameId, 'Anyone?', { channel: t.channel });
+    await notifyNow();
+    expect(await messageDeliveries(t.bo)).toHaveLength(0);
+  });
+});
