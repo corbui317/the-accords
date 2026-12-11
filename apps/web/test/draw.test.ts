@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { GameState } from '@accords/engine';
-import { admin, inviteCode, newPlayer, passDeadline, resolveNow } from './support';
+import { adminSql, inviteCode, newPlayer, passDeadline, resolveNow } from './support';
 
 // Ada (Host) is England, Bo is France, Cy is Germany; the other Nations are in Civil Disorder.
 async function startedGame() {
@@ -81,16 +81,10 @@ describe('voting for a Draw', () => {
   });
 
   it('does not ask a Nation that is out of the Game, and ignores Civil Disorder', async () => {
-    const { data: phase } = await admin()
-      .from('phases')
-      .select('state_before')
-      .eq('id', t.phaseId)
-      .single();
-    const state = phase?.state_before as GameState;
-    await admin()
-      .from('phases')
-      .update({ state_before: { ...state, eliminated: ['germany'] } })
-      .eq('id', t.phaseId);
+    await adminSql(
+      `update public.phases set state_before = state_before || '{"eliminated": ["germany"]}'
+       where id = '${t.phaseId}'`,
+    );
     await expect(t.cy.service.voteDraw(t.gameId, true)).rejects.toThrow(/out of the Game/);
     await t.ada.service.voteDraw(t.gameId, true);
     expect(await t.bo.service.voteDraw(t.gameId, true)).toBe(true);
@@ -112,15 +106,8 @@ describe('voting for a Draw', () => {
     const outsider = await newPlayer('Out2');
     expect(await outsider.service.listDrawVotes(t.phaseId)).toEqual([]);
     expect(await t.bo.service.listDrawVotes(t.phaseId)).toHaveLength(1);
-    const forged = await t.bo.client.from('draw_votes').insert({
-      phase_id: t.phaseId,
-      seat_id: crypto.randomUUID(),
-      game_id: t.gameId,
-      agree: true,
-    });
-    expect(forged.error).not.toBeNull();
-    const { error } = await outsider.client.rpc('vote_draw', { p_game: t.gameId, p_agree: true });
-    expect(error).not.toBeNull();
+    await expect(outsider.service.voteDraw(t.gameId, true)).rejects.toThrow(/not in that Game/);
+    expect(await t.bo.service.listDrawVotes(t.phaseId)).toHaveLength(1);
   });
 });
 

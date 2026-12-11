@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatOrder, parseOrder } from '../src/index.js';
+import { formatOrder, parseOrder } from '../src/index.ts';
 
 describe('Order notation', () => {
   const samples = [

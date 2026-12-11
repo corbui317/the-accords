@@ -8,26 +8,21 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web && tsc --noEmit -p apps/server",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e": "npm run test:e2e -w @accords/web",
-    "db:start": "supabase start -x studio,imgproxy,vector,logflare && node scripts/local-scheduler-key.mjs",
-    "db:reset": "supabase db reset && node scripts/local-scheduler-key.mjs",
-    "db:stop": "supabase stop",
-    "test:db": "vitest run -c vitest.db.config.ts",
-    "build:functions": "node scripts/build-functions.mjs"
+    "test:db": "vitest run -c vitest.db.config.ts && vitest run -c vitest.timer.config.ts"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",
     "prettier": "^3.10.2",
-    "supabase": "^3.5.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"

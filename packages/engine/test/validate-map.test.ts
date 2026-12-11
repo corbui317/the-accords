@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { validateMap, type MapData } from '../src/index.js';
-import { tinyMap } from './fixtures/tiny-map.js';
+import { validateMap, type MapData } from '../src/index.ts';
+import { tinyMap } from './fixtures/tiny-map.ts';
 
 function broken(change: (map: MapData) => void): MapData {
   const copy = structuredClone(tinyMap);

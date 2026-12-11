@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseOrder } from '@accords/engine';
-import { admin, inviteCode, newPlayer } from './support';
+import { ApiError } from '../src/api';
+import { adminSql, inviteCode, newPlayer, passDeadline } from './support';
 import type { TestPlayer } from './support';
 
 const england = (text: string) => parseOrder(text, 'england');
@@ -67,6 +68,17 @@ describe('saving Orders', () => {
     expect(await t.ada.service.listOrders(t.phaseId)).toEqual([]);
   });
 
+  it('names the reason for every failing Order and refuses the whole save', async () => {
+    const saved = [england('A lvp H')];
+    await t.ada.service.saveOrders(t.phaseId, saved);
+    const err = await t.ada.service
+      .saveOrders(t.phaseId, [england('A lvp - nth'), england('F lon H'), england('F edi - par')])
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).problems.map((p) => p.index)).toEqual([0, 2]);
+    expect((await t.ada.service.listOrders(t.phaseId))[0]?.orders).toEqual(saved);
+  });
+
   it('rejects things that are not Orders at all', async () => {
     await expect(t.ada.service.saveOrders(t.phaseId, 'hold everything' as never)).rejects.toThrow(
       'Orders must be a list',
@@ -83,17 +95,14 @@ describe('saving Orders', () => {
   });
 
   it('cannot be called around the check: Players cannot reach save_orders or write the table', async () => {
-    const direct = await t.ada.client.rpc('save_orders', {
-      p_user: t.ada.id,
-      p_phase: t.phaseId,
-      p_orders: [england('A lvp - nth')],
-      p_submitted: false,
-    });
-    expect(direct.error).not.toBeNull();
-    const insert = await t.ada.client
-      .from('orders')
-      .insert({ phase_id: t.phaseId, seat_id: t.seatOf('england'), orders: [] });
-    expect(insert.error).not.toBeNull();
+    await expect(
+      t.ada.call('POST', 'rpc/save_orders', {
+        p_user: t.ada.id,
+        p_phase: t.phaseId,
+        p_orders: [england('A lvp - nth')],
+        p_submitted: false,
+      }),
+    ).rejects.toThrow('No such function');
     expect(await t.ada.service.listOrders(t.phaseId)).toEqual([]);
   });
 
@@ -102,17 +111,14 @@ describe('saving Orders', () => {
     await expect(outsider.service.saveOrders(t.phaseId, [])).rejects.toThrow();
     await expect(outsider.service.setSubmitted(t.phaseId, true)).rejects.toThrow('Seat');
 
-    await admin().from('games').update({ paused: true }).eq('id', t.gameId);
+    await adminSql(`update public.games set paused = true where id = '${t.gameId}'`);
     await expect(t.ada.service.saveOrders(t.phaseId, [england('A lvp H')])).rejects.toThrow(
       'paused',
     );
-    await admin().from('games').update({ paused: false }).eq('id', t.gameId);
+    await adminSql(`update public.games set paused = false where id = '${t.gameId}'`);
     await t.ada.service.saveOrders(t.phaseId, [england('A lvp H')]);
 
-    await admin()
-      .from('phases')
-      .update({ deadline: new Date(Date.now() - 1000).toISOString() })
-      .eq('id', t.phaseId);
+    await passDeadline(t.phaseId);
     await expect(t.ada.service.saveOrders(t.phaseId, [england('A lvp H')])).rejects.toThrow(
       'Deadline has passed',
     );
@@ -171,9 +177,6 @@ describe('Order secrecy', () => {
     ]);
     expect(await t.cy.service.listOrders(t.phaseId)).toEqual([]);
     expect(await outsider.service.listOrders(t.phaseId)).toEqual([]);
-    // Not by asking for a Seat's row either.
-    const bySeat = await t.bo.client.from('orders').select('*').eq('seat_id', t.seatOf('england'));
-    expect(bySeat.data).toEqual([]);
   });
 
   it('once the Phase is resolved, everyone in the Game reads all Orders, but outsiders still cannot', async () => {
@@ -182,10 +185,7 @@ describe('Order secrecy', () => {
     await t.ada.service.saveOrders(t.phaseId, [england('A lvp - yor')]);
     await t.bo.service.saveOrders(t.phaseId, [parseOrder('A par - bur', 'france')]);
 
-    await admin()
-      .from('phases')
-      .update({ resolved_at: new Date().toISOString() })
-      .eq('id', t.phaseId);
+    await adminSql(`update public.phases set resolved_at = now() where id = '${t.phaseId}'`);
 
     for (const p of [t.ada, t.bo, t.cy]) {
       expect((await p.service.listOrders(t.phaseId)).map((o) => o.seat_id).sort()).toEqual(

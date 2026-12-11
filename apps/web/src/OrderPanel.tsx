@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { GameState, MapData, Order, ProvinceId, Unit } from '@accords/engine';
-import { legalBuilds } from '@accords/engine';
-import { adjustment, legalForUnit, orderableUnits, slotOf } from './orders';
+import { adjustment, legalBuilds, legalOrders, orderableUnits, unitKeyOf } from '@accords/engine';
 import { describe, kindLabels, kindsOf, narrow } from './order-entry';
 import type { Kind } from './order-entry';
 import type { Highlight, Mark } from './Board';
@@ -28,22 +27,25 @@ function instructions(phase: GameState['phase'] | undefined, delta: number): str
  * choice comes from the engine's legal Orders, so an illegal Order cannot be built.
  */
 export function useOrderEntry(opts: {
-  map: MapData;
+  /** Not known until the Game has loaded. */
+  map: MapData | undefined;
   state: GameState | undefined;
   nation: string;
   orders: Order[];
   disabled: boolean;
+  /** Why the server refused a listed Order, by unit key (see unitKeyOf). */
+  reasons?: Record<string, string>;
   /** Gets a function from the latest Orders to the new ones, so quick taps never overwrite each other. */
   onChange: (change: (latest: Order[]) => Order[]) => void;
 }) {
-  const { map, state, nation, orders, disabled, onChange } = opts;
+  const { map, state, nation, orders, disabled, reasons = {}, onChange } = opts;
   const [sel, setSel] = useState<Selection | null>(null);
   // Winter: the home Supply Center the Player tapped to build on.
   const [site, setSite] = useState<ProvinceId | null>(null);
   const winter = state?.phase === 'adjustments';
   const delta = state && winter ? adjustment(state, nation) : 0;
   const builds = useMemo(
-    () => (state ? legalBuilds(map, state, nation) : []),
+    () => (map && state ? legalBuilds(map, state, nation) : []),
     [map, state, nation],
   );
   const placedBuilds = orders.filter((o) => o.kind === 'build');
@@ -51,13 +53,13 @@ export function useOrderEntry(opts: {
   const buildsLeft = Math.max(0, delta) - placedBuilds.length;
   const disbandsLeft = Math.max(0, -delta) - placedDisbands.length;
   const units = useMemo(() => {
-    if (!state) return [];
+    if (!map || !state) return [];
     const all = orderableUnits(state, nation);
     if (!winter) return all;
     // In Winter only a Nation with too many Units may pick Units, and only up to its surplus.
     return all.filter(
       (u) =>
-        legalForUnit(map, state, u).length > 0 &&
+        legalOrders(map, state, u).length > 0 &&
         (disbandsLeft > 0 || placedDisbands.some((o) => o.unit.province === u.province)),
     );
   }, [map, state, nation, winter, disbandsLeft, placedDisbands]);
@@ -69,18 +71,18 @@ export function useOrderEntry(opts: {
     [builds, buildsLeft, placedBuilds],
   );
   const options = useMemo(
-    () => (sel && state ? legalForUnit(map, state, sel.unit) : []),
+    () => (map && sel && state ? legalOrders(map, state, sel.unit) : []),
     [map, state, sel],
   );
 
   function put(order: Order) {
-    const slot = slotOf(order);
-    onChange((latest) => [...latest.filter((o) => slotOf(o) !== slot), order]);
+    const unitKey = unitKeyOf(order);
+    onChange((latest) => [...latest.filter((o) => unitKeyOf(o) !== unitKey), order]);
     setSel(null);
     setSite(null);
   }
   function clear(order: Order) {
-    onChange((latest) => latest.filter((o) => slotOf(o) !== slotOf(order)));
+    onChange((latest) => latest.filter((o) => unitKeyOf(o) !== unitKeyOf(order)));
   }
 
   const narrowed = sel?.kind ? narrow(options, sel.kind, sel.picks) : null;
@@ -113,11 +115,16 @@ export function useOrderEntry(opts: {
   const marks: Mark[] = [];
   for (const o of orders) {
     if (o.kind === 'move' || o.kind === 'retreat') {
-      marks.push({ kind: 'move', from: o.unit.province, to: o.to });
+      marks.push({ kind: 'move', nation: o.nation, from: o.unit.province, to: o.to });
     } else if (o.kind === 'support') {
-      marks.push({ kind: 'support', from: o.unit.province, to: o.to ?? o.target.province });
+      marks.push({
+        kind: 'support',
+        nation: o.nation,
+        from: o.unit.province,
+        to: o.to ?? o.target.province,
+      });
     } else if (o.kind === 'convoy') {
-      marks.push({ kind: 'convoy', from: o.unit.province, to: o.to });
+      marks.push({ kind: 'convoy', nation: o.nation, from: o.unit.province, to: o.to });
     }
   }
   if (sel) {
@@ -129,7 +136,7 @@ export function useOrderEntry(opts: {
     for (const p of sites) highlights[p] = p === site ? 'selected' : 'target';
   }
 
-  const panel = (
+  const panel = map && (
     <section aria-label="Your Orders" className="order-panel">
       <h2>Your Orders</h2>
       {disabled && <p>Orders are closed for this Phase.</p>}
@@ -206,8 +213,9 @@ export function useOrderEntry(opts: {
       )}
       <ul aria-label="Orders given">
         {orders.map((o) => (
-          <li key={slotOf(o)}>
+          <li key={unitKeyOf(o)}>
             {describe(map, o)}{' '}
+            {reasons[unitKeyOf(o)] && <span role="alert">Refused: {reasons[unitKeyOf(o)]}</span>}{' '}
             {!disabled && (
               <button type="button" className="quiet" onClick={() => clear(o)}>
                 Clear

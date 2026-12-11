@@ -1,9 +1,18 @@
+@import './tokens.css';
+
 :root {
-  font-family: system-ui, sans-serif;
-  color-scheme: light dark;
+  font-family: var(--font-text);
+  color: var(--ink);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-title);
 }
 body {
   margin: 0;
+  background: var(--table-surface);
+  min-height: 100vh;
 }
 main {
   max-width: 32rem;
@@ -27,14 +36,134 @@ label {
   gap: 0.5rem;
 }
 input,
+select,
 button {
   font: inherit;
   padding: 0.6rem;
 }
+input:not([type='checkbox'], [type='radio']),
+select {
+  color: var(--ink);
+  background: #fffaf0;
+  border: 2px solid var(--paper-edge);
+  border-radius: 0.3rem;
+  font-size: 1rem;
+}
+input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.paper table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.paper th,
+.paper td {
+  padding: var(--space-2);
+  text-align: left;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+/* Cardboard tiles that press in when tapped. */
+button {
+  font-family: var(--font-title);
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cardboard-light) var(--paper-grain);
+  border: 2px solid var(--cardboard-dark);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow-tile);
+  cursor: pointer;
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
+}
+button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--cardboard-dark);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Cards lift a little when tapped. */
+.card {
+  list-style: none;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid #0002;
+  border-radius: 0.4rem;
+  box-shadow: 0 1px 2px #0003;
+  transition:
+    transform 120ms,
+    box-shadow 120ms;
+}
+.card:active {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 10px #0004;
+}
+
+/* Units slide to their new Provinces. */
+.board [data-unit] {
+  transition: transform 700ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .card,
+  .board [data-unit] {
+    transition: none;
+  }
+  .card:active,
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
 
 /* Game screen: Map with tabs on a phone, Map with a side panel on a desktop. */
-main:has(.game-layout) {
+main:has(.game-layout),
+main:has(.settings) {
   max-width: 80rem;
+  box-sizing: border-box;
+}
+/* Text straight on the table (Game title, lobby, alerts, loading) is light; paper sheets set ink. */
+main {
+  color: var(--paper);
+}
+main a {
+  color: inherit;
+}
+main > [role='alert'] {
+  font-weight: 700;
+}
+
+.settings fieldset {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Paper sheets laid on the table. */
+.paper,
+.game-over,
+.side-pane,
+.order-panel {
+  color: var(--ink);
+  background: var(--paper) var(--paper-grain);
+  border-radius: var(--rough-edge);
+  box-shadow: var(--shadow-paper);
+  padding: var(--space-3) var(--space-4);
+}
+.paper a,
+.game-over a,
+.side-pane a,
+.order-panel a {
+  color: var(--accent);
 }
 .game-layout {
   display: grid;
@@ -46,13 +175,11 @@ main:has(.game-layout) {
 }
 .tabs button {
   flex: 1;
-  border: 1px solid #8884;
-  background: transparent;
-  border-radius: 0.4rem;
 }
 .tabs button[aria-selected='true'] {
-  background: #2b6cb0;
-  color: #fff;
+  background: var(--cardboard);
+  box-shadow: inset 0 3px 5px #0005;
+  transform: translateY(2px);
 }
 .pane[data-active='false'] {
   display: none;
@@ -75,9 +202,9 @@ main:has(.game-layout) {
 }
 .board {
   position: relative;
-  border: 1px solid #8886;
-  border-radius: 0.4rem;
+  border-radius: 0.3rem;
   overflow: hidden;
+  box-shadow: var(--shadow-paper);
 }
 .board-scroll {
   overflow: auto;
@@ -101,10 +228,6 @@ main:has(.game-layout) {
   height: 2.4rem;
   padding: 0;
   font-size: 1.3rem;
-  border-radius: 0.4rem;
-  border: 1px solid #8888;
-  background: #fffd;
-  color: #111;
 }
 @media (min-width: 900px) {
   .tabs {
@@ -132,9 +255,7 @@ main:has(.game-layout) {
   min-height: 2.4rem;
 }
 .quiet {
-  background: transparent;
-  border: 1px solid #8886;
-  border-radius: 0.4rem;
+  background: var(--paper);
 }
 .history {
   display: flex;
@@ -148,4 +269,15 @@ main:has(.game-layout) {
 }
 .results {
   padding-left: 1rem;
+}
+
+/* Checkbox and radio labels read as one row; stray buttons span the panel like the form's. */
+label:has(input[type='checkbox'], input[type='radio']) {
+  flex-direction: row;
+  align-items: center;
+}
+div.paper > button {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-2);
 }

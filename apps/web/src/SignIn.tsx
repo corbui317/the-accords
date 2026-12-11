@@ -1,56 +1,195 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { supabase } from './supabase';
+import { api } from './api';
+import type { Me } from './api';
 
-export function SignIn() {
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState('');
+// What the server has switched on (JOIN_CODE, Google sign-in).
+type Config = { joinCode: boolean; google: boolean };
 
-  async function sendLink(e: FormEvent) {
+// Where a Google sign-in comes back with ?google=…: a code is needed, or it was refused.
+const googleErrors: Record<string, string> = {
+  'join-code': 'New accounts need the join code from the Operator. Enter it, then sign in again.',
+  failed: 'Google sign-in did not work. Try again.',
+};
+
+export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
+  const [config, setConfig] = useState<Config>({ joinCode: false, google: false });
+  // Read when the screen opens (and taken off the address below), so it applies only once.
+  const [googleReturn, setGoogleReturn] = useState(() =>
+    new URLSearchParams(window.location.search).get('google'),
+  );
+  const [creating, setCreating] = useState(googleReturn === 'join-code');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  // Set once the server says this Player has two-factor on.
+  const [code, setCode] = useState<string | null>(googleReturn === 'code' ? '' : null);
+  const [error, setError] = useState(googleErrors[googleReturn ?? ''] ?? '');
+
+  useEffect(() => {
+    api<Config>('GET', 'config')
+      .then(setConfig)
+      .catch(() => {});
+    if (new URLSearchParams(window.location.search).has('google')) {
+      window.history.replaceState(null, '', '/');
+    }
+  }, []);
+
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (error) setError(error.message);
-    else setSent(true);
+    try {
+      const answer = await api<Me | { codeNeeded: true }>(
+        'POST',
+        googleReturn === 'code' ? 'google/code' : creating ? 'sign-up' : 'sign-in',
+        {
+          username,
+          password,
+          ...(creating && config.joinCode ? { joinCode } : {}),
+          ...(code === null ? {} : { code }),
+        },
+      );
+      if ('codeNeeded' in answer) setCode('');
+      else onSignedIn(answer);
+    } catch (err) {
+      setError((err as Error).message);
+    }
   }
 
-  async function google() {
-    setError('');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin },
-    });
-    if (error) setError(error.message);
+  if (code !== null) {
+    return (
+      <main>
+        <div className="paper">
+          <h1>The Accords</h1>
+          <h2>Enter your code</h2>
+          <form onSubmit={submit}>
+            <label>
+              Code
+              <input
+                required
+                autoFocus
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            <button type="submit">Verify</button>
+          </form>
+          <p>Open your authenticator app for the six-digit code.</p>
+          {error && <p role="alert">{error}</p>}
+          <button
+            type="button"
+            onClick={() => {
+              setCode(null);
+              setGoogleReturn(null);
+              setError('');
+            }}
+          >
+            Back to sign in
+          </button>
+        </div>
+      </main>
+    );
   }
 
   return (
     <main>
-      <h1>The Accords</h1>
-      {sent ? (
-        <p role="status">Check your email for a sign-in link.</p>
-      ) : (
-        <form onSubmit={sendLink}>
+      <div className="paper">
+        <h1>The Accords</h1>
+        <h2>{creating ? 'Create an account' : 'Sign in'}</h2>
+        <form onSubmit={submit}>
           <label>
-            Email
+            Username
             <input
-              type="email"
               required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
             />
           </label>
-          <button type="submit">Email me a sign-in link</button>
+          <label>
+            Password
+            <input
+              type="password"
+              required
+              minLength={creating ? 8 : undefined}
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {creating && config.joinCode && (
+            <label>
+              Join code
+              <input required value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
+            </label>
+          )}
+          <button type="submit">{creating ? 'Create account' : 'Sign in'}</button>
         </form>
-      )}
-      <button type="button" onClick={google}>
-        Sign in with Google
-      </button>
-      {error && <p role="alert">{error}</p>}
+        {config.google && (
+          <p>
+            <a
+              href={`/api/google/start${joinCode ? `?joinCode=${encodeURIComponent(joinCode)}` : ''}`}
+            >
+              Sign in with Google
+            </a>
+          </p>
+        )}
+        {creating && <p>Your username can't be changed later. Your display name can.</p>}
+        <button
+          type="button"
+          onClick={() => {
+            setCreating(!creating);
+            setError('');
+          }}
+        >
+          {creating ? 'I already have an account' : 'Create an account'}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </main>
+  );
+}
+
+// After the Operator reset their password, a Player chooses a new one before anything else.
+export function ChoosePassword({ onChosen }: { onChosen: (me: Me) => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    try {
+      onChosen(await api<Me>('POST', 'password', { password }));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  return (
+    <main>
+      <div className="paper">
+        <h1>Choose a new password</h1>
+        <p>Your password was reset. Choose a new one to carry on.</p>
+        <form onSubmit={submit}>
+          <label>
+            New password
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          <button type="submit">Save password</button>
+        </form>
+        {error && <p role="alert">{error}</p>}
+      </div>
     </main>
   );
 }

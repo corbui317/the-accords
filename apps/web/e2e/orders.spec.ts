@@ -1,13 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { tapProvince } from './support/tap';
-import { testSignIn, uniqueEmail } from './support/sign-in';
-
-async function signedInWithName(page: Page, baseURL: string | undefined, name: string) {
-  await testSignIn(page, uniqueEmail(name.toLowerCase()), baseURL);
-  await page.getByLabel('Display name').fill(name);
-  await page.getByRole('button', { name: 'Save name' }).click();
-}
+import { signUpNamed } from './support/sign-in';
 
 async function openGameTab(page: Page) {
   const tab = page.getByRole('tab', { name: 'Game' });
@@ -23,7 +17,7 @@ test('a Player gives a Move, a Support and a Hold by tapping, edits one, and sub
   baseURL,
 }) => {
   const hostPage = await (await browser.newContext()).newPage();
-  await signedInWithName(hostPage, baseURL, 'Hosta');
+  await signUpNamed(hostPage, 'Hosta');
   await hostPage.getByRole('link', { name: 'Create a Game' }).click();
   await hostPage.getByLabel('Game name').fill('Orders night');
   await hostPage.getByLabel('Nations').selectOption('pick');
@@ -34,7 +28,7 @@ test('a Player gives a Move, a Support and a Hold by tapping, edits one, and sub
 
   const friendPage = await (await browser.newContext()).newPage();
   await friendPage.goto(new URL(new URL(link).pathname, baseURL).toString());
-  await signedInWithName(friendPage, baseURL, 'Friendo');
+  await signUpNamed(friendPage, 'Friendo');
   await friendPage.getByRole('button', { name: 'Join Game' }).click();
   await friendPage.getByRole('button', { name: 'Claim France' }).click();
 
@@ -77,7 +71,7 @@ test('a Player gives a Move, a Support and a Hold by tapping, edits one, and sub
   // Match the save that carries Wales: an earlier save's response may still be in flight.
   const saved = hostPage.waitForResponse(
     (r) =>
-      r.url().includes('/functions/v1/save-orders') &&
+      r.url().includes('/api/orders') &&
       r.request().method() === 'POST' &&
       (r.request().postData() ?? '').includes('"wal"'),
   );

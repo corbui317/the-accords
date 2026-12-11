@@ -2,7 +2,7 @@ import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
 import { adjudicate, formatOrder, legalBuilds, legalOrders } from '@accords/engine';
 import { stateFrom } from '@accords/engine/testing';
-import { playFrom } from './helpers.js';
+import { playFrom } from './helpers.ts';
 
 function winter(setup: string, supplyCenters: string, civilDisorder: string[] = []) {
   return stateFrom(europe, setup, {

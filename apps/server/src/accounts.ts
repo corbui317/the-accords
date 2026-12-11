@@ -1,0 +1,382 @@
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { pool, transaction } from './db.ts';
+import { codeStep, isTotpSecret } from './totp.ts';
+
+const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+
+export class AccountError extends Error {}
+// A wrong password or join code: these count towards the sign-in throttle (see main.ts).
+export class GuessError extends AccountError {}
+export class JoinCodeError extends GuessError {}
+
+export type Account = { id: string; username: string; sessionVersion: number };
+
+// Usernames are stored lower case, so "Ada" and "ada" are the same account.
+function normalUsername(username: unknown): string {
+  const name = String(username ?? '')
+    .trim()
+    .toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(name)) {
+    throw new AccountError('A username is 3 to 20 letters, digits or underscores');
+  }
+  return name;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const hash = await scryptAsync(password, salt, 64);
+  return `scrypt:${salt.toString('base64')}:${hash.toString('base64')}`;
+}
+
+export async function passwordMatches(password: string, stored: string | null): Promise<boolean> {
+  const [, salt, hash] = (stored ?? '').split(':');
+  if (!salt || !hash) return false;
+  const expected = Buffer.from(hash, 'base64');
+  const actual = await scryptAsync(password, Buffer.from(salt, 'base64'), expected.length);
+  return timingSafeEqual(actual, expected);
+}
+
+// With JOIN_CODE set, a new account (by password or Google) needs it.
+function checkJoinCode(joinCode: unknown): void {
+  const expected = process.env.JOIN_CODE;
+  if (!expected) return;
+  if (!joinCode) throw new JoinCodeError('Enter the join code from the Operator');
+  const digest = (s: string) => createHash('sha256').update(s.trim()).digest();
+  if (!timingSafeEqual(digest(String(joinCode)), digest(expected))) {
+    throw new JoinCodeError('Wrong join code');
+  }
+}
+
+export async function signUp(
+  username: unknown,
+  password: unknown,
+  joinCode?: unknown,
+): Promise<Account> {
+  const name = normalUsername(username);
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new AccountError('A password is at least 8 characters');
+  }
+  checkJoinCode(joinCode);
+  return createAccount(name, await hashPassword(password), null);
+}
+
+// Every new account comes through here, so the first one on a server becomes the Operator.
+async function createAccount(
+  name: string,
+  hash: string | null,
+  googleSub: string | null,
+): Promise<Account> {
+  const client = await pool.connect();
+  try {
+    return await transaction(client, async () => {
+      // One sign-up at a time, so exactly one first account becomes the Operator.
+      await client.query('select pg_advisory_xact_lock(4344)');
+      const taken = await client.query('select 1 from public.accounts where username = $1', [name]);
+      if (taken.rowCount) throw new AccountError('That username is taken');
+      const { rows } = await client.query<{ id: string }>(
+        `insert into public.accounts (username, password_hash, google_sub, is_operator)
+         values ($1, $2, $3, not exists (select 1 from public.accounts where is_operator))
+         returning id`,
+        [name, hash, googleSub],
+      );
+      return { id: rows[0]!.id, username: name, sessionVersion: 0 };
+    });
+  } catch (e) {
+    // Two sign-ups racing for one name: the unique constraint decides.
+    if ((e as { code?: string }).code === '23505') throw new AccountError('That username is taken');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// The account linked to a Google account, made the first time (with a username from the email
+// address, made unique). Says whether a two-factor code is still needed.
+export async function googleAccount(
+  sub: string,
+  email: unknown,
+  joinCode: unknown,
+): Promise<Account & { codeNeeded: boolean }> {
+  const existing = await googleLinked(sub);
+  if (existing) return existing;
+  checkJoinCode(joinCode);
+  const base = (
+    String(email ?? '')
+      .split('@')[0]!
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '') || 'player'
+  )
+    .slice(0, 15)
+    .padEnd(3, '_');
+  for (let i = 0; i < 5; i++) {
+    const name = i === 0 ? base : `${base}_${randomBytes(2).toString('hex')}`;
+    try {
+      return { ...(await createAccount(name, null, sub)), codeNeeded: false };
+    } catch (e) {
+      if (!(e instanceof AccountError)) throw e;
+      // Two callbacks for one Google account racing: the other one made it.
+      const made = await googleLinked(sub);
+      if (made) return made;
+    }
+  }
+  throw new AccountError('Could not make a username. Try again');
+}
+
+async function googleLinked(sub: string): Promise<(Account & { codeNeeded: boolean }) | null> {
+  const { rows } = await pool.query<{
+    id: string;
+    username: string;
+    session_version: number;
+    code_needed: boolean;
+  }>(
+    `select id, username, session_version, totp_secret is not null as code_needed
+     from public.accounts where google_sub = $1`,
+    [sub],
+  );
+  const row = rows[0];
+  return row
+    ? {
+        id: row.id,
+        username: row.username,
+        sessionVersion: row.session_version,
+        codeNeeded: row.code_needed,
+      }
+    : null;
+}
+
+// The second step of a Google sign-in for a Player with two-factor on.
+export async function signInWithCode(accountId: string, code: unknown): Promise<Account> {
+  const { rows } = await pool.query<{
+    username: string;
+    totp_secret: string | null;
+    session_version: number;
+  }>('select username, totp_secret, session_version from public.accounts where id = $1', [
+    accountId,
+  ]);
+  const row = rows[0];
+  if (!row) throw new AccountError('Start again');
+  if (row.totp_secret) await useCode(accountId, row.totp_secret, code);
+  return { id: accountId, username: row.username, sessionVersion: row.session_version };
+}
+
+// A Player with two-factor on must also send the code from their authenticator app; without one
+// they are told a code is needed (and get no session).
+export async function signIn(
+  username: unknown,
+  password: unknown,
+  code: unknown,
+): Promise<Account | 'code needed'> {
+  const name = String(username ?? '')
+    .trim()
+    .toLowerCase();
+  const { rows } = await pool.query<{
+    id: string;
+    password_hash: string | null;
+    totp_secret: string | null;
+    session_version: number;
+  }>(
+    'select id, password_hash, totp_secret, session_version from public.accounts where username = $1',
+    [name],
+  );
+  const row = rows[0];
+  if (
+    !row ||
+    typeof password !== 'string' ||
+    !(await passwordMatches(password, row.password_hash))
+  ) {
+    throw new GuessError('Wrong username or password');
+  }
+  if (row.totp_secret) {
+    if (code === undefined || code === '') return 'code needed';
+    await useCode(row.id, row.totp_secret, code);
+  }
+  return { id: row.id, username: name, sessionVersion: row.session_version };
+}
+
+// Wrong codes in a row per account; after five, codes are refused for five minutes, so a code
+// cannot be guessed by trying them all.
+const wrongCodes = new Map<string, { count: number; until: number }>();
+
+function refuseIfLocked(accountId: string): void {
+  const wrong = wrongCodes.get(accountId);
+  if (wrong && wrong.until > Date.now()) {
+    throw new AccountError('Too many wrong codes. Try again in a few minutes');
+  }
+}
+
+function wrongCode(accountId: string): never {
+  const count = (wrongCodes.get(accountId)?.count ?? 0) + 1;
+  wrongCodes.set(accountId, { count, until: count >= 5 ? Date.now() + 300_000 : 0 });
+  throw new AccountError('Wrong code');
+}
+
+// Accepts a code once: its step must be later than the last step accepted for the account.
+async function useCode(accountId: string, secret: string, code: unknown): Promise<void> {
+  refuseIfLocked(accountId);
+  const step = codeStep(secret, code);
+  const used =
+    step !== null &&
+    (
+      await pool.query(
+        `update public.accounts set totp_last_step = $2
+         where id = $1 and (totp_last_step is null or totp_last_step < $2)`,
+        [accountId, step],
+      )
+    ).rowCount;
+  if (!used) wrongCode(accountId);
+  wrongCodes.delete(accountId);
+}
+
+// Turns two-factor on once the Player has shown their app makes the right codes for the secret.
+export async function addTwoFactor(accountId: string, secret: unknown, code: unknown) {
+  if (!isTotpSecret(secret)) throw new AccountError('Start again: that secret is not valid');
+  const step = codeStep(secret, code);
+  if (step === null) throw new AccountError('Wrong code');
+  await pool.query(
+    'update public.accounts set totp_secret = $2, totp_last_step = $3 where id = $1',
+    [accountId, secret, step],
+  );
+}
+
+// Turning two-factor off takes a current code from the app (any within the allowed drift: the
+// Player is signed in already), counted with the wrong codes at sign-in.
+export async function removeTwoFactor(accountId: string, code: unknown) {
+  const { rows } = await pool.query<{ totp_secret: string | null }>(
+    'select totp_secret from public.accounts where id = $1',
+    [accountId],
+  );
+  const secret = rows[0]?.totp_secret;
+  if (!secret) return;
+  refuseIfLocked(accountId);
+  if (codeStep(secret, code) === null) wrongCode(accountId);
+  wrongCodes.delete(accountId);
+  await pool.query(
+    'update public.accounts set totp_secret = null, totp_last_step = null where id = $1',
+    [accountId],
+  );
+}
+
+// Ends every session of the account (sign-out), unless a later one ended them already.
+export async function endSessions(accountId: string, version: number): Promise<void> {
+  await pool.query(
+    `update public.accounts set session_version = session_version + 1
+     where id = $1 and session_version = $2`,
+    [accountId, version],
+  );
+}
+
+// Sets a temporary password, clears two-factor, ends the Player's sessions and makes them choose
+// a new password at their next sign-in. Returns the temporary password, to be shown once.
+export async function resetPassword(username: unknown): Promise<string> {
+  const temporary = randomBytes(9).toString('base64url');
+  const { rowCount } = await pool.query(
+    `update public.accounts set password_hash = $2, totp_secret = null, totp_last_step = null,
+       must_change_password = true, session_version = session_version + 1
+     where username = $1`,
+    [String(username ?? '').toLowerCase(), await hashPassword(temporary)],
+  );
+  if (!rowCount) throw new AccountError('No Player has that username');
+  return temporary;
+}
+
+// Hands the Operator role to an account, taking it from the one that has it.
+export async function makeOperator(username: unknown): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await transaction(client, async () => {
+      const name = String(username ?? '').toLowerCase();
+      if (
+        !(await client.query('select 1 from public.accounts where username = $1', [name])).rowCount
+      ) {
+        throw new AccountError('No Player has that username');
+      }
+      await client.query('update public.accounts set is_operator = false where is_operator');
+      await client.query('update public.accounts set is_operator = true where username = $1', [
+        name,
+      ]);
+    });
+  } finally {
+    client.release();
+  }
+}
+
+// The new password a Player must choose after a reset (only then: there is no other way to change
+// a password with just a session).
+export async function choosePassword(accountId: string, password: unknown): Promise<void> {
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new AccountError('A password is at least 8 characters');
+  }
+  const { rows } = await pool.query<{
+    password_hash: string | null;
+    must_change_password: boolean;
+  }>('select password_hash, must_change_password from public.accounts where id = $1', [accountId]);
+  const row = rows[0];
+  if (!row?.must_change_password) throw new AccountError('Your password does not need changing');
+  if (await passwordMatches(password, row.password_hash)) {
+    throw new AccountError('Choose a password other than the temporary one');
+  }
+  await pool.query(
+    'update public.accounts set password_hash = $2, must_change_password = false where id = $1',
+    [accountId, await hashPassword(password)],
+  );
+}
+
+// The session cookie: the account id, its session version and when it was issued, signed with the
+// server's secret. A password reset bumps the version, which ends every earlier session.
+export const sessionCookie = 'accords_session';
+const sessionDays = 365;
+
+export function sessionToken(secret: string, account: Account): string {
+  const body = Buffer.from(
+    JSON.stringify({ sub: account.id, v: account.sessionVersion, iat: Date.now() }),
+  ).toString('base64url');
+  return `${body}.${sign(secret, body)}`;
+}
+
+export function sessionAccount(
+  secret: string,
+  token: string | undefined,
+): { id: string; version: number } | null {
+  const [body, mac] = (token ?? '').split('.');
+  if (!body || !mac) return null;
+  const expected = Buffer.from(sign(secret, body));
+  const given = Buffer.from(mac);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  const { sub, v, iat } = JSON.parse(Buffer.from(body, 'base64url').toString()) as {
+    sub: string;
+    v?: number;
+    iat: number;
+  };
+  return Date.now() - iat < sessionDays * 86_400_000 ? { id: sub, version: v ?? 0 } : null;
+}
+
+export function sessionCookieHeader(token: string, secure: boolean): string {
+  return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionDays * 86_400}${secure ? '; Secure' : ''}`;
+}
+
+export function clearedSessionCookieHeader(): string {
+  return `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+// A short-lived signed value for a cookie (the Google sign-in's state), or null if tampered or old.
+export function seal(secret: string, data: object, seconds: number): string {
+  const body = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + seconds * 1000 })).toString(
+    'base64url',
+  );
+  return `${body}.${sign(secret, body)}`;
+}
+
+export function unseal<T>(secret: string, token: string | undefined): T | null {
+  const [body, mac] = (token ?? '').split('.');
+  if (!body || !mac) return null;
+  const expected = Buffer.from(sign(secret, body));
+  const given = Buffer.from(mac);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  const data = JSON.parse(Buffer.from(body, 'base64url').toString()) as T & { exp: number };
+  return data.exp > Date.now() ? data : null;
+}
+
+function sign(secret: string, body: string): string {
+  return createHmac('sha256', secret).update(body).digest('base64url');
+}

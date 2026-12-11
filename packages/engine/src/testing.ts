@@ -1,6 +1,6 @@
-import { parseOrder } from './notation.js';
-import { initialState } from './state.js';
-import type { DislodgedUnit, GameState, MapData, Order, Unit } from './types.js';
+import { parseOrder } from './notation.ts';
+import { initialState } from './state.ts';
+import type { DislodgedUnit, GameState, MapData, Order, Unit } from './types.ts';
 
 export interface StateSetup {
   year?: number;

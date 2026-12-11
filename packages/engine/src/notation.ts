@@ -1,4 +1,4 @@
-import type { Coast, NationId, Order, ProvinceId, UnitRef } from './types.js';
+import type { Coast, NationId, Order, ProvinceId, UnitRef } from './types.ts';
 
 /**
  * The short text notation for Orders, used in tests and later by the UI:

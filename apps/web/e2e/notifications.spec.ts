@@ -1,12 +1,11 @@
-import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
-import { localSupabase } from './support/local-supabase';
-import { testSignIn, uniqueEmail } from './support/sign-in';
+import { adminSql } from '../test/support';
+import { signUpNamed } from './support/sign-in';
 
 // Headless Chromium cannot reach a real push service, so the browser's subscribe call is replaced
 // by one that hands back a made-up subscription. Everything else (permission, the Notifications
 // page, saving and removing the subscription on the server) is real.
-test('a Player turns notifications on and off', async ({ page, context, baseURL }) => {
+test('a Player turns notifications on and off', async ({ page, context }) => {
   const endpoint = `https://push.example.test/send/${Math.random().toString(36).slice(2)}`;
   await context.grantPermissions(['notifications']);
   await page.addInitScript((url) => {
@@ -25,17 +24,12 @@ test('a Player turns notifications on and off', async ({ page, context, baseURL 
     };
   }, endpoint);
 
-  const email = uniqueEmail('push');
-  await testSignIn(page, email, baseURL);
-  await page.getByLabel('Display name').fill('Pat');
-  await page.getByRole('button', { name: 'Save name' }).click();
+  await signUpNamed(page, 'Pat');
   await page.getByRole('link', { name: 'Notifications' }).click();
   await expect(page.getByText('Notifications are off on this device.')).toBeVisible();
 
-  const { url, secretKey } = localSupabase();
-  const admin = createClient(url, secretKey, { auth: { persistSession: false } });
-  const saved = async () =>
-    (await admin.from('push_subscriptions').select('endpoint').eq('endpoint', endpoint)).data;
+  const saved = () =>
+    adminSql(`select endpoint from public.push_subscriptions where endpoint = '${endpoint}'`);
 
   await page.getByRole('button', { name: 'Turn on notifications' }).click();
   await expect(page.getByText('Notifications are on for this device.')).toBeVisible();

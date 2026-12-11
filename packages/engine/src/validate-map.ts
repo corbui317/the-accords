@@ -1,4 +1,4 @@
-import type { MapData, ProvinceData } from './types.js';
+import type { MapData, ProvinceData } from './types.ts';
 
 export type MapProblemCode =
   | 'duplicate-id'

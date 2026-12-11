@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import accords from './eslint-rules/glossary-words.js';
 
 export default tseslint.config(
-  { ignores: ['node_modules', '**/dist', 'coverage', 'supabase/functions/_shared/rules.js'] },
+  { ignores: ['node_modules', '**/dist', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

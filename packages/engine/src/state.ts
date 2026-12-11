@@ -1,4 +1,4 @@
-import type { GameState, MapData, NationId, Unit } from './types.js';
+import type { GameState, MapData, NationId, Unit } from './types.ts';
 
 export const FIRST_YEAR = 1901;
 

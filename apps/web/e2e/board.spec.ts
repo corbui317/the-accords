@@ -2,17 +2,15 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { MapData } from '@accords/engine';
-import { testSignIn, uniqueEmail } from './support/sign-in';
+import { signUpNamed } from './support/sign-in';
 
 const europe = JSON.parse(
   readFileSync(new URL('../../../packages/maps/data/europe.json', import.meta.url), 'utf8'),
 ) as MapData;
 
 // A Host alone at the table starts a Game; the other Nations go into Civil Disorder.
-async function startedGame(page: Page, baseURL: string | undefined) {
-  await testSignIn(page, uniqueEmail('board'), baseURL);
-  await page.getByLabel('Display name').fill('Mapper');
-  await page.getByRole('button', { name: 'Save name' }).click();
+async function startedGame(page: Page) {
+  await signUpNamed(page, 'Mapper');
   await page.getByRole('link', { name: 'Create a Game' }).click();
   await page.getByLabel('Game name').fill('Board check');
   await page.getByRole('button', { name: 'Create Game' }).click();
@@ -22,9 +20,8 @@ async function startedGame(page: Page, baseURL: string | undefined) {
 
 test('the Game screen draws the starting position with Nation colours from the Map data', async ({
   page,
-  baseURL,
 }, info) => {
-  await startedGame(page, baseURL);
+  await startedGame(page);
   const board = page.getByTestId('board');
 
   // One shape per Province.
@@ -37,18 +34,28 @@ test('the Game screen draws the starting position with Nation colours from the M
     await expect(unit).toHaveAttribute('data-nation', u.nation);
     await expect(unit).toHaveAttribute('data-type', u.type);
     const color = europe.nations.find((n) => n.id === u.nation)?.color;
-    await expect(unit.locator('> :first-child')).toHaveAttribute('fill', color as string);
+    await expect(unit.locator('[data-unit-icon]')).toHaveAttribute('fill', color as string);
   }
 
   // Supply Center markers: 34, the 22 home centers owned, in their Nation's colour.
-  await expect(board.locator('circle[data-supply-center]')).toHaveCount(34);
+  await expect(board.locator('path[data-supply-center]')).toHaveCount(34);
   for (const p of europe.provinces.filter((p) => p.home)) {
-    const marker = board.locator(`circle[data-supply-center="${p.id}"]`);
+    const marker = board.locator(`path[data-supply-center="${p.id}"]`);
     await expect(marker).toHaveAttribute('data-owner', p.home as string);
     const color = europe.nations.find((n) => n.id === p.home)?.color;
     await expect(marker).toHaveAttribute('fill', color as string);
   }
-  await expect(board.locator('circle[data-supply-center][data-owner=""]')).toHaveCount(12);
+  await expect(board.locator('path[data-supply-center][data-owner=""]')).toHaveCount(12);
+  // Unowned centers are a plain printed star: paper fill, not a Nation colour.
+  await expect(board.locator('path[data-supply-center][data-owner=""]').first()).toHaveAttribute(
+    'fill',
+    '#f3ecd8',
+  );
+
+  // The printed-board dressing.
+  for (const part of ['frame', 'compass-rose', 'title-plate', 'sea-waves']) {
+    await expect(board.locator(`[data-board-part="${part}"]`)).toHaveCount(1);
+  }
 
   if (info.project.name === 'phone') {
     // Map with tabs: the Map first, the Game panel behind a tab.
@@ -79,10 +86,9 @@ test('the Game screen draws the starting position with Nation colours from the M
 
 test('on a phone the Game tab shows the Nations with their centers and Units', async ({
   page,
-  baseURL,
 }, info) => {
   test.skip(info.project.name !== 'phone', 'phone only');
-  await startedGame(page, baseURL);
+  await startedGame(page);
   await page.getByRole('tab', { name: 'Game' }).click();
   await expect(page.getByRole('list', { name: 'Seats' })).toBeVisible();
   // Nations are dealt at random: check the Host's own Seat and the six in Civil Disorder.
@@ -93,8 +99,8 @@ test('on a phone the Game tab shows the Nations with their centers and Units', a
   await expect(page.getByTestId('board')).toBeVisible();
 });
 
-test('zoom buttons resize the Map', async ({ page, baseURL }) => {
-  await startedGame(page, baseURL);
+test('zoom buttons resize the Map', async ({ page }) => {
+  await startedGame(page);
   const board = page.getByTestId('board');
   const before = (await board.boundingBox())?.width ?? 0;
   await page.getByRole('button', { name: 'Zoom in' }).click();

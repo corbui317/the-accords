@@ -56,9 +56,9 @@ describe('putting a Phase’s results on the Map', () => {
 
   it('draws Moves and Supports as arrows that say whether they worked', () => {
     expect(resultMarks(results)).toEqual([
-      { kind: 'move', from: 'lvp', to: 'yor', failed: false },
-      { kind: 'move', from: 'lon', to: 'nth', failed: true },
-      { kind: 'support', from: 'edi', to: 'nth', failed: true },
+      { kind: 'move', from: 'lvp', to: 'yor', failed: false, nation: 'england' },
+      { kind: 'move', from: 'lon', to: 'nth', failed: true, nation: 'england' },
+      { kind: 'support', from: 'edi', to: 'nth', failed: true, nation: 'england' },
     ]);
   });
 

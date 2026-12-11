@@ -1,0 +1,342 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  AccountError,
+  addTwoFactor,
+  choosePassword,
+  clearedSessionCookieHeader,
+  endSessions,
+  googleAccount,
+  GuessError,
+  JoinCodeError,
+  removeTwoFactor,
+  resetPassword,
+  sessionAccount,
+  sessionCookie,
+  sessionCookieHeader,
+  sessionToken,
+  seal,
+  signIn,
+  signInWithCode,
+  signUp,
+  unseal,
+} from './accounts.ts';
+import pg from 'pg';
+import { startBackground, stopBackground } from './background.ts';
+import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts';
+import { GameError, callFunction, read, saveOrders } from './game.ts';
+import { googleClaims, googleOn, googleStart } from './google.ts';
+import { vapidKeys } from './notify.ts';
+import { Throttle } from './throttle.ts';
+import { newTotpSecret, totpUri } from './totp.ts';
+
+const port = Number(process.env.PORT ?? 8080);
+const webDir = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+const types: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+try {
+  await migrate();
+} catch (e) {
+  if (!(e instanceof OldDatabaseError)) throw e;
+  // The Operator's way out, without a stack trace.
+  console.error(e.message);
+  await pool.end();
+  process.exit(1);
+}
+const secret = await serverSecret('session');
+const { publicKey: pushKey } = await vapidKeys();
+startBackground();
+
+type Me = {
+  id: string;
+  username: string;
+  displayName: string;
+  twoFactor: boolean;
+  operator: boolean;
+  mustChangePassword: boolean;
+};
+
+// A Player's account. Given a session's version, only if no password reset has ended the session.
+async function me(accountId: string, sessionVersion?: number): Promise<Me | null> {
+  const { rows } = await pool.query<Me>(
+    `select a.id, a.username, p.display_name as "displayName",
+       a.totp_secret is not null as "twoFactor", a.is_operator as "operator",
+       a.must_change_password as "mustChangePassword"
+     from public.accounts a join public.profiles p on p.id = a.id
+     where a.id = $1 and ($2::integer is null or a.session_version = $2)`,
+    [accountId, sessionVersion ?? null],
+  );
+  return rows[0] ?? null;
+}
+
+function cookie(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return undefined;
+}
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (!req.headers['content-type']?.startsWith('application/json')) {
+    throw new AccountError('Send JSON');
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > 10_000) throw new AccountError('Too large');
+    chunks.push(chunk);
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new AccountError('Send JSON');
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new AccountError('Send a JSON object');
+  }
+  return data as Record<string, unknown>;
+}
+
+// Wrong passwords and join codes: five per username and fifty per address in 15 minutes, then
+// those are refused until the 15 minutes are up.
+const byUsername = new Throttle(5, 15 * 60_000);
+const byAddress = new Throttle(50, 15 * 60_000);
+
+// Behind the bundled proxy (DOMAIN set) the client's address is the one Caddy put last in
+// x-forwarded-for; otherwise it is the connection's.
+function clientAddress(req: IncomingMessage): string {
+  const forwarded = process.env.DOMAIN && req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string') return forwarded.split(',').pop()!.trim();
+  return req.socket.remoteAddress ?? '';
+}
+
+function json(res: ServerResponse, status: number, data: unknown, headers = {}): void {
+  res.writeHead(status, { 'content-type': 'application/json', ...headers });
+  res.end(JSON.stringify(data));
+}
+
+function redirect(res: ServerResponse, location: string, cookies: string[]): void {
+  res.writeHead(302, { location, 'set-cookie': cookies });
+  res.end();
+}
+
+// Google sign-in keeps its state (and, for a Player with two-factor on, who is half signed in) in
+// a short-lived signed cookie.
+type GoogleState = { state?: string; verifier?: string; joinCode?: string; pending?: string };
+const googleCookie = 'accords_google';
+function googleCookieHeader(value: string, secure: boolean): string {
+  return `${googleCookie}=${value}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`;
+}
+const clearedGoogleCookie = `${googleCookie}=; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=0`;
+
+// What the Operator registers in Google Cloud: https://<domain>/api/google/callback.
+function googleRedirectUri(req: IncomingMessage, secure: boolean): string {
+  return `${secure ? 'https' : 'http'}://${req.headers.host}/api/google/callback`;
+}
+
+async function googleCallback(req: IncomingMessage, res: ServerResponse, secure: boolean) {
+  const params = new URL(req.url ?? '', 'http://x').searchParams;
+  const saved = unseal<GoogleState>(secret, cookie(req, googleCookie));
+  const code = params.get('code');
+  try {
+    if (!saved?.state || !saved.verifier || params.get('state') !== saved.state || !code) {
+      throw new AccountError('Google sign-in failed');
+    }
+    const claims = await googleClaims(code, saved.verifier, googleRedirectUri(req, secure));
+    const account = await googleAccount(claims.sub, claims.email, saved.joinCode);
+    if (account.codeNeeded) {
+      const pending = seal(secret, { pending: account.id }, 600);
+      return redirect(res, '/?google=code', [googleCookieHeader(pending, secure)]);
+    }
+    const token = sessionToken(secret, account);
+    redirect(res, '/', [sessionCookieHeader(token, secure), clearedGoogleCookie]);
+  } catch (e) {
+    if (!(e instanceof AccountError)) throw e;
+    const reason = e instanceof JoinCodeError ? 'join-code' : 'failed';
+    redirect(res, `/?google=${reason}`, [clearedGoogleCookie]);
+  }
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+  const route = `${req.method} ${path}`;
+  const secure = req.headers['x-forwarded-proto'] === 'https';
+
+  // What the sign-in screen offers: a join code field, a Google button.
+  if (route === 'GET /api/config') {
+    return json(res, 200, { joinCode: Boolean(process.env.JOIN_CODE), google: googleOn });
+  }
+  if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
+    const { username, password, code, joinCode } = await body(req);
+    const name = String(username ?? '')
+      .trim()
+      .toLowerCase();
+    const address = clientAddress(req);
+    if (byUsername.blocked(name) || byAddress.blocked(address)) {
+      return json(res, 429, { error: 'Too many failed attempts. Try again in 15 minutes' });
+    }
+    let account;
+    try {
+      account =
+        route === 'POST /api/sign-up'
+          ? await signUp(username, password, joinCode)
+          : await signIn(username, password, code);
+    } catch (e) {
+      if (e instanceof GuessError) {
+        byUsername.failed(name);
+        byAddress.failed(address);
+      }
+      throw e;
+    }
+    byUsername.succeeded(name);
+    if (account === 'code needed') return json(res, 200, { codeNeeded: true });
+    const token = sessionToken(secret, account);
+    return json(res, 200, await me(account.id), {
+      'set-cookie': sessionCookieHeader(token, secure),
+    });
+  }
+  if (googleOn && route === 'GET /api/google/start') {
+    const joinCode = new URL(req.url ?? '', 'http://x').searchParams.get('joinCode') ?? '';
+    const { url, state, verifier } = googleStart(googleRedirectUri(req, secure));
+    const saved = seal(secret, { state, verifier, joinCode }, 600);
+    return redirect(res, url, [googleCookieHeader(saved, secure)]);
+  }
+  if (googleOn && route === 'GET /api/google/callback') return googleCallback(req, res, secure);
+  if (googleOn && route === 'POST /api/google/code') {
+    const pending = unseal<GoogleState>(secret, cookie(req, googleCookie))?.pending;
+    if (!pending) throw new AccountError('Start again: sign in with Google');
+    const account = await signInWithCode(pending, (await body(req)).code);
+    return json(res, 200, await me(account.id), {
+      'set-cookie': [
+        sessionCookieHeader(sessionToken(secret, account), secure),
+        clearedGoogleCookie,
+      ],
+    });
+  }
+  // Ends the session on the server too, by bumping the account's session version (which signs the
+  // Player out on every device).
+  if (route === 'POST /api/sign-out') {
+    const session = sessionAccount(secret, cookie(req, sessionCookie));
+    if (session) await endSessions(session.id, session.version);
+    return json(res, 200, {}, { 'set-cookie': clearedSessionCookieHeader() });
+  }
+  // The public half of the Web Push key pair, which the browser subscribes with.
+  if (route === 'GET /api/push-key') return json(res, 200, { publicKey: pushKey });
+
+  const session = sessionAccount(secret, cookie(req, sessionCookie));
+  const player = session && (await me(session.id, session.version));
+  if (!player) return json(res, 401, { error: 'Not signed in' });
+
+  if (route === 'GET /api/session') return json(res, 200, player);
+  // After a password reset, choosing a new password comes before anything else.
+  if (route === 'POST /api/password') {
+    await choosePassword(player.id, (await body(req)).password);
+    return json(res, 200, { ...player, mustChangePassword: false });
+  }
+  if (player.mustChangePassword) return json(res, 403, { error: 'Choose a new password first' });
+
+  if (path.startsWith('/api/operator/')) {
+    if (!player.operator) return json(res, 403, { error: 'Only the Operator can do that' });
+    if (route === 'GET /api/operator/players') {
+      const { rows } = await pool.query(
+        `select a.username, p.display_name as "displayName"
+         from public.accounts a join public.profiles p on p.id = a.id order by a.username`,
+      );
+      return json(res, 200, rows);
+    }
+    if (route === 'POST /api/operator/reset-password') {
+      return json(res, 200, { password: await resetPassword((await body(req)).username) });
+    }
+  }
+  if (route === 'PUT /api/profile') {
+    const displayName = String((await body(req)).displayName ?? '').trim();
+    if (!displayName || displayName.length > 40) {
+      throw new AccountError('A display name is 1 to 40 characters');
+    }
+    await asPlayer(player.id, (db) =>
+      db.query('update public.profiles set display_name = $1 where id = public.current_player()', [
+        displayName,
+      ]),
+    );
+    return json(res, 200, { ...player, displayName });
+  }
+  // Two-factor: a new secret to show (nothing is stored until a code from it is confirmed).
+  if (route === 'POST /api/two-factor/new') {
+    const secret = newTotpSecret();
+    return json(res, 200, { secret, uri: totpUri(secret, player.username) });
+  }
+  if (route === 'PUT /api/two-factor') {
+    const { secret, code } = await body(req);
+    await addTwoFactor(player.id, secret, code);
+    return json(res, 200, { ...player, twoFactor: true });
+  }
+  if (route === 'DELETE /api/two-factor') {
+    await removeTwoFactor(player.id, (await body(req)).code);
+    return json(res, 200, { ...player, twoFactor: false });
+  }
+
+  const [, kind, name] = path.split('/').slice(1);
+  if (req.method === 'POST' && kind === 'rpc' && name) {
+    return json(res, 200, await callFunction(player.id, name, await body(req)));
+  }
+  if (req.method === 'GET' && kind === 'read' && name) {
+    const param = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? undefined;
+    return json(res, 200, await read(player.id, name, param));
+  }
+  if (route === 'POST /api/orders')
+    return json(res, 200, await saveOrders(player.id, await body(req)));
+  json(res, 404, { error: 'Not found' });
+}
+
+// The built web app; any other path is a screen of the single-page app.
+async function web(res: ServerResponse, path: string): Promise<void> {
+  try {
+    // path starts with '/', so normalize never climbs above webDir. A malformed path (bad
+    // percent-encoding) throws, and gets the app like any other unknown path.
+    const file = normalize(decodeURIComponent(path));
+    const data = await readFile(webDir + file);
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    res.end(data);
+  } catch {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(await readFile(webDir + 'index.html'));
+  }
+}
+
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url ?? '/', 'http://x').pathname;
+  try {
+    if (path.startsWith('/api/')) await api(req, res, path);
+    else await web(res, path);
+  } catch (e) {
+    if (e instanceof AccountError) return json(res, 400, { error: e.message });
+    if (e instanceof GameError) return json(res, e.status, { ...e.extra, error: e.message });
+    // The game functions' own refusals ("Only the Host can …") and row-level security.
+    if (e instanceof pg.DatabaseError) return json(res, 400, { error: e.message });
+    console.error(e);
+    if (!res.headersSent) json(res, 500, { error: 'Something went wrong' });
+  }
+}).listen(port, () => console.log(`The Accords is running on port ${port}`));
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close();
+    server.closeIdleConnections();
+    stopBackground()
+      .then(() => pool.end())
+      .finally(() => process.exit(0));
+  });
+}

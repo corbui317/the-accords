@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './helpers.js';
+import { play } from './helpers.ts';
 
 describe('DATC 6.A basic checks', () => {
   it('6.A.1 a Fleet cannot move to a Province that is not next to it', () => {

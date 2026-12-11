@@ -1,6 +1,6 @@
-import { countSupplyCenters, nationsNeedingAdjustment } from './adjustments.js';
-import type { MapIndex } from './map-index.js';
-import type { GameState, NationId, ProvinceId } from './types.js';
+import { countSupplyCenters, nationsNeedingAdjustment } from './adjustments.ts';
+import type { MapIndex } from './map-index.ts';
+import type { GameState, NationId, ProvinceId } from './types.ts';
 
 const clear = { dislodged: [], standoffs: [] };
 

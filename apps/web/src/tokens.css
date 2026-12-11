@@ -1,0 +1,75 @@
+/* Design tokens shared by every screen: colours, table surface, paper, shadows, spacing, fonts.
+   Textures are drawn in code (SVG filters in data URIs), never photo files. */
+@font-face {
+  font-family: 'Alegreya';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/alegreya-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/alegreya-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/alegreya-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/alegreya-sans-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+
+  --font-title: 'Alegreya', Georgia, serif;
+  --font-text: 'Alegreya Sans', system-ui, sans-serif;
+
+  --ink: #2a2118;
+  --ink-soft: #5b4d3d;
+  --paper: #f6efdf;
+  --paper-edge: #d9ccb0;
+  --cardboard: #c79a63;
+  --cardboard-dark: #8f6a3c;
+  --cardboard-light: #dcb482;
+  --accent: #9c3b2a;
+
+  /* Dark wood table, built from plank stripes and a stretched noise grain. */
+  --table-base: #3b2616;
+  --table-surface:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.35' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0 0.02 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23g)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(90deg, transparent 0 11rem, #0006 11rem calc(11rem + 2px)),
+    var(--table-base);
+
+  /* Paper grain: faint, so text on it stays easy to read. */
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 0 0.2 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23p)'/%3E%3C/svg%3E");
+
+  --shadow-paper: 0 1px 2px #0005, 0 6px 14px #0004;
+  --shadow-tile: 0 3px 0 var(--cardboard-dark), 0 5px 6px #0004;
+  --rough-edge: 3px 9px 4px 10px / 9px 4px 10px 3px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+}
+
+/* Other table surfaces, picked in Settings (data-table on the page root). */
+:root[data-table='felt'] {
+  --table-base: #1f5a35;
+  --table-surface:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.02 0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E"),
+    var(--table-base);
+}
+:root[data-table='cardboard'] {
+  --table-base: #8a5d33;
+  --table-surface:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04 0.5' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.18 0 0 0 0 0.08 0 0 0 0.45 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23c)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(0deg, transparent 0 6px, #0000001a 6px 8px), var(--table-base);
+}

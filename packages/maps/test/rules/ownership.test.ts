@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './datc/helpers.js';
+import { play } from './datc/helpers.ts';
 
 describe('Supply Center ownership', () => {
   it('does not change after Spring orders', () => {

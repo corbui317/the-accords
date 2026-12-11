@@ -1,7 +1,7 @@
-import { supabase } from './supabase';
+import { api } from './api';
 import { gameService } from './game-service';
 
-export const games = gameService(supabase);
+export const games = gameService(api);
 
 export const pendingInviteKey = 'accords.pendingInvite';
 

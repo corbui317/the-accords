@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  admin,
+  adminSql,
   deliveriesTo,
+  fakePushSender,
   inviteCode,
   newPlayer,
   notifyNow,
@@ -11,6 +12,8 @@ import {
   waitFor,
 } from './support';
 import type { TestPlayer } from './support';
+
+beforeAll(fakePushSender);
 
 // Ada (Host) is England, Bo is France, Cy is Germany; the other Nations are in Civil Disorder.
 // `watching` are the Players who turned notifications on before the Game started.
@@ -86,14 +89,11 @@ describe('telling Players a Phase has started', () => {
     const game = (await t.ada.service.getGame(t.gameId))!;
     const [phase] = await t.ada.service.listPhases(t.gameId);
     const state = phase!.state_before as { units: { nation: string }[] };
-    await admin()
-      .from('phases')
-      .update({
-        kind: 'retreats',
-        created_at: new Date().toISOString(),
-        state_before: { ...state, phase: 'retreats', dislodged: [] },
-      })
-      .eq('id', game.current_phase_id!);
+    const retreats = JSON.stringify({ ...state, phase: 'retreats', dislodged: [] });
+    await adminSql(
+      `update public.phases set kind = 'retreats', created_at = now(),
+         state_before = '${retreats}' where id = '${game.current_phase_id}'`,
+    );
     await notifyNow();
     expect(await kinds(t.cy)).toEqual(['new_phase']);
   });
@@ -101,11 +101,10 @@ describe('telling Players a Phase has started', () => {
 
 describe('warning Seats before the Deadline', () => {
   async function nearDeadline(t: Awaited<ReturnType<typeof setup>>, inMinutes: number) {
-    const { error } = await admin()
-      .from('phases')
-      .update({ deadline: new Date(Date.now() + inMinutes * 60_000).toISOString() })
-      .eq('id', t.phaseId);
-    if (error) throw error;
+    await adminSql(
+      `update public.phases set deadline = now() + interval '${inMinutes} minutes'
+       where id = '${t.phaseId}'`,
+    );
   }
 
   it('warns only the Seats that have not submitted', async () => {
@@ -163,8 +162,11 @@ describe('warning Seats before the Deadline', () => {
     await notifyNow();
     expect(await kinds(t.ada)).toEqual(['new_phase']);
 
-    await admin().from('games').update({ paused: false }).eq('id', t.gameId);
-    await nearDeadline(t, -1);
+    // In one go: the server sends whenever another Game's Phase opens.
+    await adminSql(
+      `update public.phases set deadline = now() - interval '1 minute' where id = '${t.phaseId}';
+       update public.games set paused = false where id = '${t.gameId}'`,
+    );
     await notifyNow();
     expect(await kinds(t.cy)).toEqual(['new_phase']);
   });
@@ -177,10 +179,9 @@ describe('turning notifications off', () => {
     await ada.service.removePushSubscription(phone.endpoint);
     const gameId = await ada.service.createGame('Quiet');
     const phaseId = await ada.service.startGame(gameId);
-    await admin()
-      .from('phases')
-      .update({ deadline: new Date(Date.now() + 60_000).toISOString() })
-      .eq('id', phaseId);
+    await adminSql(
+      `update public.phases set deadline = now() + interval '1 minute' where id = '${phaseId}'`,
+    );
     await notifyNow();
     expect(await deliveriesTo(ada.id)).toEqual([]);
     expect(await ada.service.listPushSubscriptions()).toEqual([]);
@@ -215,12 +216,18 @@ describe('who can see subscriptions', () => {
 
   it('keeps the notification machinery out of Players’ reach', async () => {
     const ada = await newPlayer('Ada');
-    await expect(ada.client.rpc('notification_candidates')).resolves.toMatchObject({
-      error: { message: expect.stringMatching(/permission denied/) },
-    });
+    await expect(ada.call('POST', 'rpc/notification_candidates', {})).rejects.toThrow(
+      'No such function',
+    );
     for (const table of ['push_deliveries', 'notifications_sent']) {
-      const { data } = await ada.client.from(table).select('*');
-      expect(data ?? []).toEqual([]);
+      await expect(ada.call('GET', `read/${table}`)).rejects.toThrow('Nothing to read');
     }
+    // The public key only: the server keeps its private key.
+    const { publicKey } = await ada.call<{ publicKey: string }>('GET', 'push-key');
+    expect(Buffer.from(publicKey, 'base64url')).toHaveLength(65);
+    const [stored] = await adminSql<{ value: string }>(
+      `select value from public.server_secrets where name = 'vapid_private_key'`,
+    );
+    expect(JSON.stringify(await ada.call('GET', 'push-key'))).not.toContain(stored!.value);
   });
 });

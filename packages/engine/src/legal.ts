@@ -1,9 +1,9 @@
-import { indexOf, type MapIndex } from './map-index.js';
-import { canReach, checkOrder, seaRouteExists } from './order-check.js';
-import { balances, legalBuildOrders } from './adjustments.js';
-import { retreatOptions } from './retreats.js';
-import { refOf } from './unit-ref.js';
-import type { GameState, MapData, Order, ProvinceId, Unit } from './types.js';
+import { indexOf, type MapIndex } from './map-index.ts';
+import { canReach, checkOrder, seaRouteExists } from './order-check.ts';
+import { balances, legalBuildOrders } from './adjustments.ts';
+import { retreatOptions } from './retreats.ts';
+import { refOf } from './unit-ref.ts';
+import type { GameState, MapData, Order, ProvinceId, Unit } from './types.ts';
 
 /** The Provinces a Unit could move into by itself (without a Convoy). */
 function directDestinations(ix: MapIndex, unit: Unit): ProvinceId[] {

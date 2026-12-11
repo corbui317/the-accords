@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialState, validateMap } from '@accords/engine';
-import { europe } from '../src/index.js';
+import { europe } from '../src/index.ts';
 
 describe('Europe Map', () => {
   it('passes the validator', () => {

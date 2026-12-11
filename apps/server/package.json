@@ -1,0 +1,19 @@
+{
+  "name": "@accords/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Accords app server: serves the web app and its API, and runs the database migrations.",
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@accords/api": "*",
+    "@accords/engine": "*",
+    "@accords/maps": "*",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

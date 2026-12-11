@@ -1,23 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { emailedLink, testSignIn, uniqueEmail } from './support/sign-in';
-import { freshTotpCode } from './support/totp';
+import { signUp, testPassword, uniqueUsername } from './support/sign-in';
 
-test('a Player signs in with an email link, names themselves, and stays signed in', async ({
+test('a Player creates an account, names themselves, stays signed in, signs out and back in', async ({
   page,
-  baseURL,
 }) => {
-  const email = uniqueEmail('link');
-  await page.goto('/');
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-  await expect(page.getByText('Check your email')).toBeVisible();
-
-  await page.goto(await emailedLink(email));
-  // Email-link sign-ins must add a second factor first (see second-factor.spec.ts).
-  await page.getByRole('button', { name: 'Set up authenticator app' }).click();
-  const secret = (await page.getByTestId('totp-secret').textContent()) ?? '';
-  await page.getByLabel('Code').fill(await freshTotpCode(secret));
-  await page.getByRole('button', { name: 'Verify and finish' }).click();
+  const username = uniqueUsername('ada');
+  await signUp(page, username);
   await page.getByLabel('Display name').fill('Ada');
   await page.getByRole('button', { name: 'Save name' }).click();
   await expect(page.getByRole('heading', { name: 'Your Games' })).toBeVisible();
@@ -28,31 +16,57 @@ test('a Player signs in with an email link, names themselves, and stays signed i
   await expect(page.getByText('Ada', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
-  expect(baseURL).toBeTruthy();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+  await page.getByLabel('Username').fill(username.toUpperCase());
+  await page.getByLabel('Password').fill(testPassword);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Ada', { exact: true })).toBeVisible();
 });
 
-test('a signed-in Player sees an empty Games list', async ({ page, baseURL }) => {
-  await testSignIn(page, uniqueEmail('empty'), baseURL);
-  await page.getByLabel('Display name').fill('Grace');
-  await page.getByRole('button', { name: 'Save name' }).click();
-  await expect(page.getByRole('heading', { name: 'Your Games' })).toBeVisible();
-  await expect(page.getByText('You are not in any Games yet.')).toBeVisible();
-});
-
-test('a Player can change their display name', async ({ page, baseURL }) => {
-  await testSignIn(page, uniqueEmail('rename'), baseURL);
+test('a Player can change their display name', async ({ page }) => {
+  await signUp(page, uniqueUsername('rename'));
   await page.getByLabel('Display name').fill('Old');
   await page.getByRole('button', { name: 'Save name' }).click();
   await page.getByRole('button', { name: 'Change name' }).click();
   await page.getByLabel('Display name').fill('New');
   await page.getByRole('button', { name: 'Save name' }).click();
   await expect(page.getByText('New', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('New', { exact: true })).toBeVisible();
 });
 
-test('the sign-in page offers Google sign-in', async ({ page }) => {
+test('a username is taken only once', async ({ page }) => {
+  const username = uniqueUsername('taken');
+  await signUp(page, username);
+  await page.context().clearCookies();
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill('another-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That username is taken');
+});
+
+test('a wrong password is refused, and there is no email sign-in', async ({ page }) => {
+  const username = uniqueUsername('wrong');
+  await signUp(page, username);
+  await page.context().clearCookies();
+  await page.goto('/');
+  await expect(page.getByLabel('Email')).toHaveCount(0);
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill('not-the-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
+});
+
+test('with no JOIN_CODE or Google set, neither appears', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(page.getByLabel('Username')).toBeVisible();
+  await expect(page.getByLabel('Join code')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Sign in with Google' })).toHaveCount(0);
 });

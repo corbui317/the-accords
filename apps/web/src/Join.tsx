@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GamePreview } from './game-service';
-import { europe } from '@accords/maps';
+import { catalogue } from '@accords/maps';
 import { games, nationName } from './games';
 import { navigate } from './router';
 
@@ -24,23 +24,30 @@ export function Join({ code }: { code: string }) {
     }
   }
 
-  if (preview === undefined && !error) return <div aria-busy="true">Loading…</div>;
+  if (preview === undefined && !error)
+    return (
+      <div className="paper" aria-busy="true">
+        Loading…
+      </div>
+    );
   if (preview === null) {
     return (
-      <>
+      <div className="paper">
         <h1>Invite not found</h1>
         <p>That invite link is not valid.</p>
-      </>
+      </div>
     );
   }
   return (
-    <>
+    <div className="paper">
       <h1>Join a Game</h1>
       {preview?.seat_nation ? (
         <p>
           {preview.host_name} invites you to take over{' '}
-          <strong>{nationName(europe.nations, preview.seat_nation)}</strong> in{' '}
-          <strong>{preview.name}</strong>.
+          <strong>
+            {nationName(catalogue[preview.map_id]?.nations ?? [], preview.seat_nation)}
+          </strong>{' '}
+          in <strong>{preview.name}</strong>.
         </p>
       ) : (
         preview && (
@@ -57,11 +64,11 @@ export function Join({ code }: { code: string }) {
       ) : (
         <button type="button" onClick={join}>
           {preview?.seat_nation
-            ? `Take over ${nationName(europe.nations, preview.seat_nation)}`
+            ? `Take over ${nationName(catalogue[preview.map_id]?.nations ?? [], preview.seat_nation)}`
             : 'Join Game'}
         </button>
       )}
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }
