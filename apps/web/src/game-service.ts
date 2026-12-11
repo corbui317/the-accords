@@ -70,6 +70,11 @@ export function gameService(call: Api) {
     // Takes the Nation from its Player and returns the invite code for the next one.
     reassignNation: (gameId: string, nation: string) =>
       rpc('reassign_nation', { p_game: gameId, p_nation: nation }),
+    handToComputer: (gameId: string, nation: string) =>
+      rpc('hand_to_computer', { p_game: gameId, p_nation: nation }),
+    // Takes a Computer's Nation and returns the invite code for its new Player.
+    handToPlayer: (gameId: string, nation: string) =>
+      rpc('hand_to_player', { p_game: gameId, p_nation: nation }),
     leaveInCivilDisorder: (gameId: string, nation: string) =>
       rpc('leave_in_civil_disorder', { p_game: gameId, p_nation: nation }),
     // Votes for a Draw in the open Phase. Returns true when this vote ended the Game.

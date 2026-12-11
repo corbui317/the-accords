@@ -166,6 +166,10 @@ export const functions = {
   set_paused: value<{ p_game: string; p_paused: boolean }, null>(['p_game', 'p_paused']),
   extend_deadline: value<{ p_game: string; p_minutes: number }, string>(['p_game', 'p_minutes']),
   reassign_nation: value<{ p_game: string; p_nation: string }, string>(['p_game', 'p_nation']),
+  // Hands a Nation (not the Host's own) to a Computer, which plays the open Phase at once.
+  hand_to_computer: value<{ p_game: string; p_nation: string }, null>(['p_game', 'p_nation']),
+  // Hands a Computer's Nation to a new Player; returns the invite code, like reassign_nation.
+  hand_to_player: value<{ p_game: string; p_nation: string }, string>(['p_game', 'p_nation']),
   leave_in_civil_disorder: value<{ p_game: string; p_nation: string }, null>([
     'p_game',
     'p_nation',

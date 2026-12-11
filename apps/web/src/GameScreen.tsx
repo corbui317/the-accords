@@ -446,10 +446,15 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 </p>
                 <ul aria-label="Draw votes">
                   {seats
-                    .filter((s) => s.user_id && !stateNow?.eliminated.includes(s.nation))
+                    .filter(
+                      (s) =>
+                        (s.user_id || s.kind === 'computer') &&
+                        !stateNow?.eliminated.includes(s.nation),
+                    )
                     .map((s) => (
                       <li key={s.id}>
-                        {nationLabel(s.nation)}:{' '}
+                        {nationLabel(s.nation)}
+                        {s.kind === 'computer' && ' (Computer)'}:{' '}
                         {votes.get(s.id) === undefined
                           ? 'not voted'
                           : votes.get(s.id)
@@ -509,6 +514,12 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                         </button>{' '}
                         <button
                           type="button"
+                          onClick={() => act(() => games.handToComputer(id, s.nation))}
+                        >
+                          Hand {nationLabel(s.nation)} to a Computer
+                        </button>{' '}
+                        <button
+                          type="button"
                           onClick={() => act(() => games.leaveInCivilDisorder(id, s.nation))}
                         >
                           Leave {nationLabel(s.nation)} in Civil Disorder
@@ -538,10 +549,11 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   <select value={reassign} onChange={(e) => setReassign(e.target.value)}>
                     <option value="">Choose a Nation</option>
                     {seats
-                      .filter((s) => s.kind === 'player' && s.user_id !== userId)
+                      .filter((s) => s.user_id !== userId)
                       .map((s) => (
                         <option key={s.id} value={s.nation}>
                           {nationLabel(s.nation)}
+                          {s.kind === 'computer' ? ' (Computer)' : ''}
                         </option>
                       ))}
                   </select>
@@ -551,12 +563,30 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   disabled={!reassign}
                   onClick={() =>
                     act(async () => {
-                      await games.reassignNation(id, reassign);
+                      const computer =
+                        seats.find((s) => s.nation === reassign)?.kind === 'computer';
+                      await (computer
+                        ? games.handToPlayer(id, reassign)
+                        : games.reassignNation(id, reassign));
                       setReassign('');
                     })
                   }
                 >
                   Hand to a new Player
+                </button>{' '}
+                <button
+                  type="button"
+                  disabled={
+                    !reassign || seats.find((s) => s.nation === reassign)?.kind === 'computer'
+                  }
+                  onClick={() =>
+                    act(async () => {
+                      await games.handToComputer(id, reassign);
+                      setReassign('');
+                    })
+                  }
+                >
+                  Hand to a Computer
                 </button>
               </section>
             )}
