@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseOrder } from '@accords/engine';
+import { ApiError } from '../src/api';
 import { adminSql, inviteCode, newPlayer, passDeadline } from './support';
 import type { TestPlayer } from './support';
 
@@ -65,6 +66,17 @@ describe('saving Orders', () => {
       );
     }
     expect(await t.ada.service.listOrders(t.phaseId)).toEqual([]);
+  });
+
+  it('names the reason for every failing Order and refuses the whole save', async () => {
+    const saved = [england('A lvp H')];
+    await t.ada.service.saveOrders(t.phaseId, saved);
+    const err = await t.ada.service
+      .saveOrders(t.phaseId, [england('A lvp - nth'), england('F lon H'), england('F edi - par')])
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).problems.map((p) => p.index)).toEqual([0, 2]);
+    expect((await t.ada.service.listOrders(t.phaseId))[0]?.orders).toEqual(saved);
   });
 
   it('rejects things that are not Orders at all', async () => {

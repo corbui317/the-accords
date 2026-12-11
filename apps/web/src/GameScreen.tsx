@@ -1,17 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { europe } from '@accords/maps';
-import { formatOrder } from '@accords/engine';
+import { artCatalogue, catalogue } from '@accords/maps';
+import { formatOrder, unitKeyOf } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
-import type {
-  DrawVote,
-  GameRow,
-  MemberRow,
-  OrdersRow,
-  PhaseRow,
-  SeatInvite,
-  SeatRow,
-  Submission,
-} from './game-service';
+import type { GameView } from './game-service';
+import { ApiError } from './api';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
 import { Countdown } from './Countdown';
@@ -20,16 +12,12 @@ import { useOrderEntry } from './OrderPanel';
 import { seatsToPrompt } from './host';
 import { resultHighlights, resultMarks, sortPhases } from './history';
 
-type Loaded = {
-  game: GameRow;
-  seats: SeatRow[];
-  members: MemberRow[];
-  phases: PhaseRow[];
-  mine: OrdersRow | null;
-  submissions: Submission[];
-  drawVotes: DrawVote[];
-  invites: SeatInvite[];
-};
+type Loaded = NonNullable<GameView>;
+type AnyPhase = Loaded['past_phases'][number];
+
+// Every Phase of the Game in the order it was played.
+const playedOf = (d: Loaded): AnyPhase[] =>
+  sortPhases([...(d.phase ? [d.phase] : []), ...d.past_phases]);
 
 const noOrders: Order[] = [];
 const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn', winter: 'Winter' };
@@ -40,39 +28,18 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [tab, setTab] = useState<'map' | 'game'>('map');
   const [viewId, setViewId] = useState<string | null>(null);
   const [reassign, setReassign] = useState('');
+  // Results of past Phases, loaded when history opens them (a resolved Phase never changes).
+  const [pastResults, setPastResults] = useState<Record<string, unknown>>({});
+  const requested = useRef(new Set<string>());
   const [draft, setDraft] = useState<Order[] | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
+  // After a refused save: why each Order failed, and the Orders stay as entered.
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const refused = useRef(false);
   const latest = useRef<Order[]>(noOrders);
 
-  const load = useCallback(async () => {
-    const game = await games.getGame(id);
-    if (!game) return setData(null);
-    const [seats, members, phases] = await Promise.all([
-      games.listSeats(id),
-      games.listMembers(id),
-      games.listPhases(id),
-    ]);
-    const current = phases.find((p) => p.id === game.current_phase_id);
-    const invites = game.host_id === userId ? await games.seatInvites(id) : [];
-    const [myOrders, submissions] =
-      game.status === 'active' && current
-        ? await Promise.all([games.listOrders(current.id), games.phaseSubmissions(current.id)])
-        : [[], []];
-    const drawVotes =
-      game.status === 'active' && current ? await games.listDrawVotes(current.id) : [];
-    // Row-level security returns only my own Orders while the Phase is open.
-    setData({
-      game,
-      seats,
-      members,
-      phases,
-      mine: myOrders[0] ?? null,
-      submissions,
-      drawVotes,
-      invites,
-    });
-  }, [id, userId]);
+  const load = useCallback(async () => setData(await games.gameView(id)), [id]);
 
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
@@ -84,6 +51,40 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     return () => clearInterval(timer);
   }, [load]);
 
+  // History opens a past Phase: load its results and those of the Phase before it.
+  useEffect(() => {
+    if (!data || !viewId) return;
+    const played = playedOf(data);
+    const at = played.findIndex((p) => p.id === viewId);
+    const wanted = [played[at], played[at - 1]].filter(
+      (p) =>
+        p?.resolved_at &&
+        p.id !== data.phase?.id &&
+        !(p.id in pastResults) &&
+        !requested.current.has(p.id),
+    );
+    for (const p of wanted) {
+      // Asked once: a refresh or another result arriving does not ask again while this one is out.
+      requested.current.add(p!.id);
+      games
+        .phaseResults(p!.id)
+        .then((r) => setPastResults((all) => ({ ...all, [p!.id]: r })))
+        .catch((e: Error) => {
+          requested.current.delete(p!.id);
+          setError(e.message);
+        });
+    }
+  }, [data, viewId, pastResults]);
+
+  // A new Phase starts from the Orders saved for it: a refused list from the Phase before does
+  // not carry over.
+  const phaseIdNow = data?.phase?.id;
+  useEffect(() => {
+    refused.current = false;
+    setReasons({});
+    setDraft(null);
+  }, [phaseIdNow]);
+
   async function act(fn: () => Promise<unknown>) {
     setError('');
     try {
@@ -94,24 +95,19 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     }
   }
 
-  const phaseNow = data?.phases.find((p) => p.id === data.game.current_phase_id);
+  const phaseNow = data?.phase ?? undefined;
   const mySeatNow = data?.seats.find((s) => s.user_id === userId);
   const stateNow = phaseNow?.state_before as GameState | undefined;
-  const closed =
-    !data ||
-    !mySeatNow ||
-    data.game.status !== 'active' ||
-    data.game.paused ||
-    phaseNow?.resolved_at != null ||
-    (phaseNow ? new Date(phaseNow.deadline).getTime() <= Date.now() : true);
-  const myOrders = draft ?? data?.mine?.orders ?? noOrders;
+  const closed = !data?.can_order;
+  const myOrders = draft ?? data?.my_orders?.orders ?? noOrders;
   if (pending.current === 0) latest.current = myOrders;
   const entry = useOrderEntry({
-    map: europe,
+    map: data ? catalogue[data.game.map_id] : undefined,
     state: stateNow,
     nation: mySeatNow?.nation ?? '',
     orders: myOrders,
     disabled: closed || !stateNow || !mySeatNow,
+    reasons,
     onChange: saveOrders,
   });
 
@@ -126,11 +122,28 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     pending.current += 1;
     saving.current = saving.current
       .then(() => games.saveOrders(phaseId, orders, false))
-      .then(() => load())
-      .catch((e: Error) => setError(e.message))
+      .then(() => {
+        refused.current = false;
+        setReasons({});
+        return load();
+      })
+      .catch((e: Error) => {
+        setError(e.message);
+        const problems = e instanceof ApiError ? e.problems : [];
+        if (problems.length === 0) return;
+        refused.current = true;
+        setReasons(
+          Object.fromEntries(
+            problems.flatMap((p) => {
+              const order = orders[p.index];
+              return order ? [[unitKeyOf(order), p.reason]] : [];
+            }),
+          ),
+        );
+      })
       .finally(() => {
         pending.current -= 1;
-        if (pending.current === 0) setDraft(null);
+        if (pending.current === 0 && !refused.current) setDraft(null);
       });
   }
 
@@ -146,35 +159,49 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
     );
   }
 
-  const { game, seats, members, phases, submissions, drawVotes, invites } = data;
+  const { game, seats, members, submissions, invites } = data;
+  const drawVotes = data.draw_votes;
+  const map = catalogue[game.map_id];
+  const art = artCatalogue[game.map_id];
+  if (!map || !art) {
+    return (
+      <div className="paper">
+        <h1>Unknown Map</h1>
+        <p>This Game is played on a Map this server does not have.</p>
+      </div>
+    );
+  }
   const submitted = new Map(submissions.map((x) => [x.seat_id, x.submitted]));
   const iSubmitted = mySeatNow ? submitted.get(mySeatNow.id) === true : false;
   const isHost = game.host_id === userId;
   const names = new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '']));
   const mySeat = seats.find((s) => s.user_id === userId);
-  const phase = phases.find((p) => p.id === game.current_phase_id);
+  const phase = data.phase ?? undefined;
   // History: any past Phase can be shown with everyone's Orders and what became of them.
-  const played = sortPhases(phases);
+  const played = playedOf(data);
+  const resultsOf = (p: AnyPhase | undefined) =>
+    (p && p.id === phase?.id ? phase.results : p && pastResults[p.id]) as
+      Results | null | undefined;
   const viewIndex = played.findIndex((p) => p.id === (viewId ?? phase?.id));
   const viewed = played[viewIndex] ?? phase;
   const past = viewed !== undefined && viewed.id !== phase?.id;
-  const shown = viewed?.resolved_at ? (viewed.results as Results | null) : null;
+  const shown = viewed?.resolved_at ? (resultsOf(viewed) ?? null) : null;
   const boardState = viewed?.state_before as GameState | undefined;
-  const phaseTitle = (p: PhaseRow) =>
+  const phaseTitle = (p: AnyPhase) =>
     (p.state_before as GameState).finished
       ? `Final position, ${seasonName[p.season]} ${p.year}`
       : `${seasonName[p.season]} ${p.year}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
-  const arrivedBy = played[viewIndex - 1]?.results as Results | null | undefined;
+  const arrivedBy = past ? resultsOf(played[viewIndex - 1]) : (data.arrived_by as Results | null);
   const prompts = seatsToPrompt(game, seats, userId);
-  const nationLabel = (nation: string) => nationName(europe.nations, nation);
+  const nationLabel = (nation: string) => nationName(map.nations, nation);
   const active = game.status !== 'lobby' && boardState !== undefined;
   // The end of the Game: the engine's winner, or a Draw shared by the Nations still in it.
   const endState = game.status === 'finished' ? stateNow : undefined;
   const drawShared =
     endState && !endState.winner
-      ? europe.nations.filter((n) => !endState.eliminated.includes(n.id)).map((n) => n.name)
+      ? map.nations.filter((n) => !endState.eliminated.includes(n.id)).map((n) => n.name)
       : [];
   const votes = new Map(drawVotes.map((v) => [v.seat_id, v.agree]));
   const canVote =
@@ -192,7 +219,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       </p>
       <h1>{game.name}</h1>
       <p>
-        {europe.name} ·{' '}
+        {map.name} ·{' '}
         {game.status === 'lobby'
           ? 'Waiting for Players'
           : game.status === 'finished'
@@ -206,8 +233,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
           <h2>Game over</h2>
           {endState.winner ? (
             <p>
-              Solo Victory: {nationName(europe.nations, endState.winner)} wins with more than half
-              of the Supply Centers.
+              Solo Victory: {nationName(map.nations, endState.winner)} wins with more than half of
+              the Supply Centers.
             </p>
           ) : (
             <p>The Game ended in a Draw, shared by {drawShared.join(', ')}.</p>
@@ -292,7 +319,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               </nav>
             )}
             <Board
-              map={europe}
+              map={map}
+              art={art}
               state={boardState}
               highlights={mapHighlights}
               marks={mapMarks}
@@ -320,7 +348,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                           className="swatch"
                           aria-hidden="true"
                           style={{
-                            background: europe.nations.find((n) => n.id === r.order.nation)?.color,
+                            background: map.nations.find((n) => n.id === r.order.nation)?.color,
                           }}
                         />
                         {formatOrder(r.order)}: <strong>{r.outcome}</strong>
@@ -368,9 +396,9 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                     <span
                       className="swatch"
                       aria-hidden="true"
-                      style={{ background: europe.nations.find((n) => n.id === s.nation)?.color }}
+                      style={{ background: map.nations.find((n) => n.id === s.nation)?.color }}
                     />
-                    {nationName(europe.nations, s.nation)}: {who}
+                    {nationName(map.nations, s.nation)}: {who}
                     {s.user_id === userId && ' (you)'}
                     {game.status === 'active' && s.user_id && (
                       <strong data-submitted={submitted.get(s.id) === true}>
@@ -395,7 +423,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                         type="button"
                         onClick={() => act(() => games.claimNation(id, s.nation))}
                       >
-                        Claim {nationName(europe.nations, s.nation)}
+                        Claim {nationName(map.nations, s.nation)}
                       </button>
                     )}
                   </li>
@@ -527,7 +555,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             )}
             {game.status === 'active' && mySeat && (
               <>
-                <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+                <p>You are {nationName(map.nations, mySeat.nation)}.</p>
                 {!closed && (
                   <button
                     type="button"
@@ -576,9 +604,9 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                   <span
                     className="swatch"
                     aria-hidden="true"
-                    style={{ background: europe.nations.find((n) => n.id === s.nation)?.color }}
+                    style={{ background: map.nations.find((n) => n.id === s.nation)?.color }}
                   />
-                  {nationName(europe.nations, s.nation)}: {who}
+                  {nationName(map.nations, s.nation)}: {who}
                   {s.user_id === userId && ' (you)'}
                   {boardState && (
                     <small>
@@ -596,7 +624,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                       type="button"
                       onClick={() => act(() => games.claimNation(id, s.nation))}
                     >
-                      Claim {nationName(europe.nations, s.nation)}
+                      Claim {nationName(map.nations, s.nation)}
                     </button>
                   )}
                 </li>
@@ -604,7 +632,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             })}
           </ul>
           {game.status === 'active' && mySeat && (
-            <p>You are {nationName(europe.nations, mySeat.nation)}.</p>
+            <p>You are {nationName(map.nations, mySeat.nation)}.</p>
           )}
         </>
       )}

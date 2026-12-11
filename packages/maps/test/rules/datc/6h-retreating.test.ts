@@ -2,7 +2,7 @@ import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
 import { adjudicate, formatOrder, legalOrders, type GameState } from '@accords/engine';
 import { stateFrom } from '@accords/engine/testing';
-import { play, playFrom } from './helpers.js';
+import { play, playFrom } from './helpers.ts';
 
 function retreatPhase(
   setup: string,

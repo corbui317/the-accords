@@ -1,5 +1,5 @@
-import type { MapIndex } from './map-index.js';
-import type { Coast, GameState, Order, ProvinceId, Unit } from './types.js';
+import type { MapIndex } from './map-index.ts';
+import type { Coast, GameState, Order, ProvinceId, Unit } from './types.ts';
 
 /** The facts the resolver needs about a valid Order of the orders Phase. */
 export interface Checked {

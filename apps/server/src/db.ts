@@ -11,35 +11,35 @@ export const pool = new pg.Pool({
 // drops it and connects again when next asked.
 pool.on('error', (err) => console.error('Database connection error:', err.message));
 
-const compatSql = new URL('../sql/compat.sql', import.meta.url);
+// A database this server cannot use; the message tells the Operator what to do.
+export class OldDatabaseError extends Error {}
+
 const migrationsDir = new URL('../migrations/', import.meta.url);
 
-// The early migrations create pg_cron and pg_net, which plain Postgres does not have and nothing
-// needs any more (the app server resolves Phases itself).
-const hostedExtension = /^create extension if not exists (pg_cron|pg_net);$/gm;
-
-// Applies the stand-ins in sql/compat.sql, then every migration not applied before, in order, each in its
-// own transaction and recorded in accords_migrations. An advisory lock keeps two starts apart.
+// Applies every migration not applied before, in order, each in its own transaction and recorded in
+// accords_migrations. An advisory lock keeps two starts apart. A database that recorded migrations
+// this server does not have was made by the old migrations (before the plain-Postgres baseline,
+// ADR 0012): there is no conversion, so it stops with the way out.
 export async function migrate(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('select pg_advisory_lock(4343)');
-    await client.query(await readFile(compatSql, 'utf8'));
     await client.query(
       'create table if not exists public.accords_migrations (name text primary key, applied_at timestamptz not null default now())',
     );
-    const applied = new Set(
-      (await client.query<{ name: string }>('select name from public.accords_migrations')).rows.map(
-        (r) => r.name,
-      ),
-    );
+    const applied = (
+      await client.query<{ name: string }>('select name from public.accords_migrations')
+    ).rows.map((r) => r.name);
     const files = (await readdir(migrationsDir)).filter((f) => f.endsWith('.sql')).sort();
-    for (const name of files) {
-      if (applied.has(name)) continue;
-      const sql = (await readFile(new URL(name, migrationsDir), 'utf8')).replace(
-        hostedExtension,
-        '',
+    if (applied.some((name) => !files.includes(name))) {
+      throw new OldDatabaseError(
+        'This database was made by an older version of The Accords and cannot be converted. ' +
+          'Wipe it and start again with: docker compose down -v (this deletes every Game and account).',
       );
+    }
+    for (const name of files) {
+      if (applied.includes(name)) continue;
+      const sql = await readFile(new URL(name, migrationsDir), 'utf8');
       await transaction(client, async () => {
         await client.query(sql);
         await client.query('insert into public.accords_migrations (name) values ($1)', [name]);
@@ -68,7 +68,7 @@ export async function serverSecret(
   return rows[0]!.value;
 }
 
-// Runs fn as a signed-in Player: row-level security applies and auth.uid() is their id.
+// Runs fn as a signed-in Player: row-level security applies and current_player() is their id.
 export async function asPlayer<T>(
   playerId: string,
   fn: (client: PoolClient) => Promise<T>,
@@ -76,10 +76,8 @@ export async function asPlayer<T>(
   const client = await pool.connect();
   try {
     return await transaction(client, async () => {
-      await client.query('set local role authenticated');
-      await client.query(`select set_config('request.jwt.claims', $1, true)`, [
-        JSON.stringify({ sub: playerId, role: 'authenticated' }),
-      ]);
+      await client.query('set local role accords_player');
+      await client.query(`select set_config('accords.player_id', $1, true)`, [playerId]);
       return fn(client);
     });
   } finally {

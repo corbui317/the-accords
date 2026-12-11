@@ -13,11 +13,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e": "npm run test:e2e -w @accords/web",
-    "test:db": "vitest run -c vitest.db.config.ts",
-    "build:rules": "node scripts/build-rules.mjs"
+    "test:db": "vitest run -c vitest.db.config.ts && vitest run -c vitest.timer.config.ts"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

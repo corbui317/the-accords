@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './helpers.js';
+import { play } from './helpers.ts';
 
 describe('DATC 6.C circular movement', () => {
   it('6.C.1 three Units moving in a circle all move', () => {

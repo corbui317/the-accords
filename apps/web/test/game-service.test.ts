@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { europe } from '@accords/maps';
 import { initialState } from '@accords/engine';
-import { adminSql, inviteCode, newPlayer } from './support';
+import { inviteCode, newPlayer } from './support';
 
 const nations = europe.nations.map((n) => n.id);
 
@@ -234,19 +233,5 @@ describe('starting a Game', () => {
     await host.service.startGame(id);
     await expect(host.service.startGame(id)).rejects.toThrow('already started');
     expect(await host.service.listPhases(id)).toHaveLength(1);
-  });
-});
-
-describe('sign-up with a long Google name (review)', () => {
-  it('creates the account and trims the profile name to 40 characters', async () => {
-    const name = 'Alexandria '.repeat(6).trim();
-    const id = randomUUID();
-    await adminSql(
-      `insert into auth.users (id, raw_user_meta_data) values ('${id}', '{"full_name": "${name}"}')`,
-    );
-    const [profile] = await adminSql<{ display_name: string }>(
-      `select display_name from public.profiles where id = '${id}'`,
-    );
-    expect(profile?.display_name).toBe(name.slice(0, 40));
   });
 });

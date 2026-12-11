@@ -1,6 +1,6 @@
-import { indexOf, type MapIndex } from './map-index.js';
-import { checkOrder, name } from './order-check.js';
-import { Resolver, type Entry } from './resolver.js';
+import { indexOf, type MapIndex } from './map-index.ts';
+import { checkOrder, name } from './order-check.ts';
+import { Resolver, type Entry } from './resolver.ts';
 import type {
   Destination,
   DislodgedResult,
@@ -11,9 +11,9 @@ import type {
   OrderResult,
   ProvinceId,
   Unit,
-} from './types.js';
-import { retreatOptions } from './retreats.js';
-import { holdFor } from './unit-ref.js';
+} from './types.ts';
+import { retreatOptions } from './retreats.ts';
+import { holdFor } from './unit-ref.ts';
 
 export interface MovementOutcome {
   results: OrderResult[];

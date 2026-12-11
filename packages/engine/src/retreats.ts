@@ -1,5 +1,5 @@
-import { disbandFor } from './unit-ref.js';
-import type { MapIndex } from './map-index.js';
+import { disbandFor } from './unit-ref.ts';
+import type { MapIndex } from './map-index.ts';
 import type {
   Destination,
   DislodgedUnit,
@@ -8,7 +8,7 @@ import type {
   OrderResult,
   ProvinceId,
   Unit,
-} from './types.js';
+} from './types.ts';
 
 /**
  * Where a dislodged Unit may retreat: adjacent and enterable, empty, not the Province its

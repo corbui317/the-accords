@@ -1,5 +1,5 @@
-import type { MapIndex } from './map-index.js';
-import type { Coast, Order, ProvinceId, Unit } from './types.js';
+import type { MapIndex } from './map-index.ts';
+import type { Coast, Order, ProvinceId, Unit } from './types.ts';
 
 const UNRESOLVED = 0;
 const GUESSING = 1;
@@ -43,10 +43,12 @@ export class Resolver {
   private readonly started = new Map<Entry, number>();
   private clock = 0;
 
-  constructor(
-    private readonly ix: MapIndex,
-    readonly entries: Entry[],
-  ) {
+  private readonly ix: MapIndex;
+  readonly entries: Entry[];
+
+  constructor(ix: MapIndex, entries: Entry[]) {
+    this.ix = ix;
+    this.entries = entries;
     for (const entry of entries) {
       this.at.set(entry.from, entry);
       if (entry.kind === 'move' && entry.to !== undefined) {

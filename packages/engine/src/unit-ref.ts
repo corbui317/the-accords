@@ -1,4 +1,4 @@
-import type { Order, Unit, UnitRef } from './types.js';
+import type { Order, Unit, UnitRef } from './types.ts';
 
 /** The reference to a Unit that Orders use, carrying its coast when it has one. */
 export function refOf(unit: Unit): UnitRef {

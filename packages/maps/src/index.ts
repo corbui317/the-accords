@@ -1,14 +1,15 @@
-import type { MapData } from '@accords/engine';
-import europeData from '../data/europe.json';
 import europeSvg from '../data/europe.svg?raw';
-import { parseArt } from './art.js';
+import { parseArt } from './art.ts';
+import type { MapArt } from './art.ts';
 
-export { parseArt } from './art.js';
-export type { MapArt, Point } from './art.js';
+export { parseArt } from './art.ts';
+export type { MapArt, Point } from './art.ts';
 
-/** Europe, 1901: 7 Nations, 34 Supply Centers, 22 starting Units. */
-export const europe = europeData as MapData;
+export { catalogue, europe } from './data.ts';
 
 /** The SVG drawing of Europe (the file the Map data's `art` field names). */
 export const europeSvgText: string = europeSvg;
 export const europeArt = parseArt(europeSvg);
+
+/** The drawing of each Map in the catalogue, by Map id. */
+export const artCatalogue: Record<string, MapArt> = { europe: europeArt };

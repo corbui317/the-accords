@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
+import { ApiError } from '../src/api';
 import type { Api } from '../src/api';
 import { gameService } from '../src/game-service';
 
@@ -33,7 +34,9 @@ export function apiClient(cookie?: string, base = baseUrl): Api {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}`);
+    if (!res.ok) {
+      throw new ApiError(data.error ?? `The server answered ${res.status}`, data.problems);
+    }
     return data as T;
   };
 }
@@ -126,6 +129,20 @@ export async function resolveNow(phaseId?: string) {
 // Sends the notifications that are due now, as the server's minute timer does.
 export async function notifyNow() {
   return inApp<{ sent: number }>('notify-now.ts');
+}
+
+// Stops the server's minute timer resolving Phases (a Seat submitting still resolves at once), so a
+// test that passes a Deadline decides when the Phase resolves. Never set by an Operator.
+export async function manualResolver() {
+  await adminSql(
+    `insert into public.service_config (key, value) values ('resolver', 'manual')
+     on conflict (key) do update set value = 'manual'`,
+  );
+}
+
+// Turns the minute timer back on.
+export async function timedResolver() {
+  await adminSql(`delete from public.service_config where key = 'resolver'`);
 }
 
 // Makes the server record pushes in push_deliveries instead of sending them (the test endpoints

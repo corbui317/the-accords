@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './helpers.js';
+import { play } from './helpers.ts';
 
 describe('DATC 6.B coastal issues', () => {
   it('6.B.1 a Move to a two-coast Province with both coasts reachable must name a coast', () => {

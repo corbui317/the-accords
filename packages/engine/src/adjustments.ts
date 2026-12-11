@@ -1,5 +1,5 @@
-import type { MapIndex } from './map-index.js';
-import { name } from './order-check.js';
+import type { MapIndex } from './map-index.ts';
+import { name } from './order-check.ts';
 import type {
   Coast,
   Destination,
@@ -9,8 +9,8 @@ import type {
   OrderResult,
   ProvinceId,
   Unit,
-} from './types.js';
-import { disbandFor } from './unit-ref.js';
+} from './types.ts';
+import { disbandFor } from './unit-ref.ts';
 
 export function countSupplyCenters(state: GameState, nation: NationId): number {
   return Object.values(state.supplyCenters).filter((owner) => owner === nation).length;

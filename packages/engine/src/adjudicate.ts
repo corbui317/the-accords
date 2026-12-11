@@ -1,9 +1,9 @@
-import { adjudicateAdjustments } from './adjustments.js';
-import { advance, afterOrders } from './calendar.js';
-import { indexOf } from './map-index.js';
-import { adjudicateMovement } from './movement.js';
-import { adjudicateRetreats } from './retreats.js';
-import type { Adjudication, GameState, MapData, Order } from './types.js';
+import { adjudicateAdjustments } from './adjustments.ts';
+import { advance, afterOrders } from './calendar.ts';
+import { indexOf } from './map-index.ts';
+import { adjudicateMovement } from './movement.ts';
+import { adjudicateRetreats } from './retreats.ts';
+import type { Adjudication, GameState, MapData, Order } from './types.ts';
 
 /**
  * Resolves one Phase. Takes a Map, the state and every Order submitted for the Phase, and

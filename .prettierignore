@@ -1,4 +1,3 @@
 node_modules
 package-lock.json
 packages/maps/data/*.json
-apps/server/rules.js

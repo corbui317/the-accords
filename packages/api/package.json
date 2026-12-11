@@ -1,0 +1,13 @@
+{
+  "name": "@accords/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The one list of Game operations: what the app server allows and what the browser calls.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@accords/engine": "*"
+  }
+}

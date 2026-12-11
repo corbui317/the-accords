@@ -9,6 +9,15 @@ export type Me = {
   mustChangePassword: boolean;
 };
 
+/** An error from the app server; a refused save carries a reason per failing Order. */
+export class ApiError extends Error {
+  problems: { index: number; reason: string }[];
+  constructor(message: string, problems: { index: number; reason: string }[] = []) {
+    super(message);
+    this.problems = problems;
+  }
+}
+
 export type Api = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -18,6 +27,6 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `The server answered ${res.status}`);
+  if (!res.ok) throw new ApiError(data.error ?? `The server answered ${res.status}`, data.problems);
   return data as T;
 }

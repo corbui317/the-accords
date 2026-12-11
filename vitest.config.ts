@@ -6,6 +6,7 @@ export default defineConfig({
       'packages/*/test/**/*.test.ts',
       'apps/server/test/*.test.ts',
       'apps/web/test/sw.test.ts',
+      'apps/web/test/new-game.test.tsx',
     ],
   },
 });

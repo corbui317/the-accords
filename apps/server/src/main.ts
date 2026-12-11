@@ -26,7 +26,7 @@ import {
 } from './accounts.ts';
 import pg from 'pg';
 import { startBackground, stopBackground } from './background.ts';
-import { asPlayer, migrate, pool, serverSecret } from './db.ts';
+import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { vapidKeys } from './notify.ts';
@@ -45,7 +45,15 @@ const types: Record<string, string> = {
   '.png': 'image/png',
 };
 
-await migrate();
+try {
+  await migrate();
+} catch (e) {
+  if (!(e instanceof OldDatabaseError)) throw e;
+  // The Operator's way out, without a stack trace.
+  console.error(e.message);
+  await pool.end();
+  process.exit(1);
+}
 const secret = await serverSecret('session');
 const { publicKey: pushKey } = await vapidKeys();
 startBackground();
@@ -259,7 +267,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
       throw new AccountError('A display name is 1 to 40 characters');
     }
     await asPlayer(player.id, (db) =>
-      db.query('update public.profiles set display_name = $1 where id = auth.uid()', [displayName]),
+      db.query('update public.profiles set display_name = $1 where id = public.current_player()', [
+        displayName,
+      ]),
     );
     return json(res, 200, { ...player, displayName });
   }
@@ -313,7 +323,7 @@ const server = createServer(async (req, res) => {
     else await web(res, path);
   } catch (e) {
     if (e instanceof AccountError) return json(res, 400, { error: e.message });
-    if (e instanceof GameError) return json(res, e.status, { error: e.message });
+    if (e instanceof GameError) return json(res, e.status, { ...e.extra, error: e.message });
     // The game functions' own refusals ("Only the Host can …") and row-level security.
     if (e instanceof pg.DatabaseError) return json(res, 400, { error: e.message });
     console.error(e);

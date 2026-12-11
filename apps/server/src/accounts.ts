@@ -75,15 +75,12 @@ async function createAccount(
       const taken = await client.query('select 1 from public.accounts where username = $1', [name]);
       if (taken.rowCount) throw new AccountError('That username is taken');
       const { rows } = await client.query<{ id: string }>(
-        'insert into auth.users default values returning id',
+        `insert into public.accounts (username, password_hash, google_sub, is_operator)
+         values ($1, $2, $3, not exists (select 1 from public.accounts where is_operator))
+         returning id`,
+        [name, hash, googleSub],
       );
-      const id = rows[0]!.id;
-      await client.query(
-        `insert into public.accounts (id, username, password_hash, google_sub, is_operator)
-         values ($1, $2, $3, $4, not exists (select 1 from public.accounts where is_operator))`,
-        [id, name, hash, googleSub],
-      );
-      return { id, username: name, sessionVersion: 0 };
+      return { id: rows[0]!.id, username: name, sessionVersion: 0 };
     });
   } catch (e) {
     // Two sign-ups racing for one name: the unique constraint decides.

@@ -36,6 +36,16 @@ docker compose exec app accords make-operator <username>
 docker compose pull && docker compose up -d
 ```
 
+## Starting over (a database from an older version)
+
+Early versions of The Accords made their database with a long list of migrations. They were squashed into one baseline, with no conversion. If the app stops on start saying the database was made by an older version, wipe it, which deletes every Game and account, and start again:
+
+```
+docker compose down -v && docker compose up -d
+```
+
+To keep the data, take a backup first (below); it restores only into a database made by the same version.
+
 ## Backup and restore
 
 Back up to `accords.sql`:
