@@ -43,6 +43,24 @@ describe('a database made by the old migrations', () => {
       (e: { stderr: string }) => e.stderr,
     );
     expect(failure).toContain('docker compose down -v');
+
+    // The server itself stops with just the message: no stack trace, no unhandled rejection.
+    const start = await run(
+      'docker',
+      [
+        ...['compose', 'exec', '-T', '-e', 'PORT=0'],
+        ...['-e', 'DATABASE_URL=postgres://postgres:accords@db:5432/old_migrations_check'],
+        ...['app', 'node', 'apps/server/src/main.ts'],
+      ],
+      { cwd: root, timeout: 20_000 },
+    ).then(
+      () => null,
+      (e: { code: number; stderr: string }) => e,
+    );
+    expect(start?.code).toBe(1);
+    expect(start?.stderr.trim()).toMatch(
+      /^This database was made by an older version[^\n]*docker compose down -v[^\n]*$/,
+    );
     const { stdout } = await run(
       'docker',
       [

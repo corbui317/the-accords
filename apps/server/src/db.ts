@@ -11,6 +11,9 @@ export const pool = new pg.Pool({
 // drops it and connects again when next asked.
 pool.on('error', (err) => console.error('Database connection error:', err.message));
 
+// A database this server cannot use; the message tells the Operator what to do.
+export class OldDatabaseError extends Error {}
+
 const migrationsDir = new URL('../migrations/', import.meta.url);
 
 // Applies every migration not applied before, in order, each in its own transaction and recorded in
@@ -29,7 +32,7 @@ export async function migrate(): Promise<void> {
     ).rows.map((r) => r.name);
     const files = (await readdir(migrationsDir)).filter((f) => f.endsWith('.sql')).sort();
     if (applied.some((name) => !files.includes(name))) {
-      throw new Error(
+      throw new OldDatabaseError(
         'This database was made by an older version of The Accords and cannot be converted. ' +
           'Wipe it and start again with: docker compose down -v (this deletes every Game and account).',
       );

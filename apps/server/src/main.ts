@@ -26,7 +26,7 @@ import {
 } from './accounts.ts';
 import pg from 'pg';
 import { startBackground, stopBackground } from './background.ts';
-import { asPlayer, migrate, pool, serverSecret } from './db.ts';
+import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { vapidKeys } from './notify.ts';
@@ -45,7 +45,15 @@ const types: Record<string, string> = {
   '.png': 'image/png',
 };
 
-await migrate();
+try {
+  await migrate();
+} catch (e) {
+  if (!(e instanceof OldDatabaseError)) throw e;
+  // The Operator's way out, without a stack trace.
+  console.error(e.message);
+  await pool.end();
+  process.exit(1);
+}
 const secret = await serverSecret('session');
 const { publicKey: pushKey } = await vapidKeys();
 startBackground();
