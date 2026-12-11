@@ -19,6 +19,9 @@ async function startedGame() {
 }
 type T = Awaited<ReturnType<typeof startedGame>>;
 
+const newest = async (p: T['ada'], gameId: string) =>
+  (await p.service.listMessages(gameId)).reduce((seq, m) => Math.max(seq, m.seq), 0);
+
 const bodies = async (p: T['ada'], gameId: string) =>
   (await p.service.listMessages(gameId)).map((m) => `${m.sender}: ${m.body}`);
 
@@ -225,7 +228,7 @@ describe('group Channels', () => {
     await expect(t.cy.service.sendMessage(t.gameId, 'Let me in', { channel })).rejects.toThrow(
       /not in that Channel/,
     );
-    await expect(t.cy.service.markChannelRead(channel)).rejects.toThrow(/not in that Channel/);
+    await expect(t.cy.service.markChannelRead(channel, 1)).rejects.toThrow(/not in that Channel/);
   });
 
   it('need the creator plus at least two other Nations of the Game, and a Game in play', async () => {
@@ -279,7 +282,7 @@ describe('unread counts', () => {
     expect(await counts(t.bo, t.gameId)).toEqual({ [pub!.id]: 1, [priv]: 1, [group]: 2 });
     expect(await counts(t.cy, t.gameId)).toEqual({ [pub!.id]: 1, [group]: 2 });
 
-    await t.bo.service.markChannelRead(group);
+    await t.bo.service.markChannelRead(group, await newest(t.bo, t.gameId));
     expect(await counts(t.bo, t.gameId)).toEqual({ [pub!.id]: 1, [priv]: 1 });
     // Reading is per Nation: Germany still has them.
     expect((await counts(t.cy, t.gameId))[group]).toBe(2);
@@ -287,8 +290,22 @@ describe('unread counts', () => {
     // A new message after reading counts again; reading never goes backwards.
     await t.cy.service.sendMessage(t.gameId, 'Four', { channel: group });
     expect((await counts(t.bo, t.gameId))[group]).toBe(1);
-    await t.bo.service.markChannelRead(group);
+    await t.bo.service.markChannelRead(group, await newest(t.bo, t.gameId));
     expect((await counts(t.bo, t.gameId))[group]).toBeUndefined();
+  });
+
+  it('are only cleared up to the message the Player has been shown', async () => {
+    const [pub] = await t.ada.service.listChannels(t.gameId);
+    await t.ada.service.sendMessage(t.gameId, 'One', { channel: pub!.id });
+    const shown = await newest(t.bo, t.gameId);
+    await t.ada.service.sendMessage(t.gameId, 'Two', { channel: pub!.id });
+    await t.bo.service.markChannelRead(pub!.id, shown);
+    expect((await counts(t.bo, t.gameId))[pub!.id]).toBe(1);
+    // Past the newest message counts as the newest; going back changes nothing.
+    await t.bo.service.markChannelRead(pub!.id, 0);
+    expect((await counts(t.bo, t.gameId))[pub!.id]).toBe(1);
+    await t.bo.service.markChannelRead(pub!.id, shown + 1000);
+    expect(await counts(t.bo, t.gameId)).toEqual({});
   });
 
   it('follow the Nation to its next Player', async () => {
@@ -296,7 +313,10 @@ describe('unread counts', () => {
     const code = await t.ada.service.reassignNation(t.gameId, 'france');
     await t.dee.service.joinGame(code);
     expect(Object.values(await counts(t.dee, t.gameId))).toEqual([1]);
-    await t.dee.service.markChannelRead((await t.dee.service.listChannels(t.gameId))[1]!.id);
+    await t.dee.service.markChannelRead(
+      (await t.dee.service.listChannels(t.gameId))[1]!.id,
+      await newest(t.dee, t.gameId),
+    );
     expect(await counts(t.dee, t.gameId)).toEqual({});
   });
 
@@ -308,7 +328,7 @@ describe('unread counts', () => {
     expect(await t.bo.service.gameUnread()).toEqual([{ game_id: t.gameId, unread: 2 }]);
     expect(await t.ada.service.gameUnread()).toEqual([]);
     expect(other).toBeTruthy();
-    await t.bo.service.markChannelRead(pub!.id);
+    await t.bo.service.markChannelRead(pub!.id, await newest(t.bo, t.gameId));
     expect(await t.bo.service.gameUnread()).toEqual([{ game_id: t.gameId, unread: 1 }]);
   });
 });

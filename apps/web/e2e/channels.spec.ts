@@ -111,13 +111,20 @@ test('a group Channel shows unread counts that update live and clear on reading'
   await thirdPage.reload();
   await expect(thirdPage.getByTestId('board')).toBeVisible();
 
-  // England makes a group with France and Germany and writes in it.
+  // England has already written (to an empty Seat), so the group is made in a Game with messages.
   const host = await openChannels(hostPage);
+  await host.getByRole('button', { name: /Austria/ }).click();
+  await host.getByLabel('Write a message').fill('Before the group');
+  await host.getByRole('button', { name: 'Send' }).click();
+  await expect(host.getByRole('list', { name: 'Messages' })).toContainText('Before the group');
+
+  // England makes a group with France and Germany and writes in it.
   await host.getByRole('button', { name: 'New group' }).click();
   await host.getByLabel('France').check();
   await host.getByLabel('Germany').check();
   await host.getByLabel('Group name').fill('Triple');
   await host.getByRole('button', { name: 'Create group' }).click();
+  await expect(host.getByRole('heading', { name: 'Group: Triple' })).toBeVisible();
   await host.getByLabel('Write a message').fill('Council of three');
   await host.getByRole('button', { name: 'Send' }).click();
   await expect(host.getByRole('list', { name: 'Messages' })).toContainText('Council of three');

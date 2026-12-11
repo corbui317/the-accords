@@ -104,7 +104,8 @@ export function gameService(call: Api) {
     createGroupChannel: (gameId: string, nations: string[], name?: string) =>
       rpc('create_group_channel', { p_game: gameId, p_nations: nations, p_name: name }),
     // Marks a Channel read (up to now) for your Seat.
-    markChannelRead: (channelId: string) => rpc('mark_channel_read', { p_channel: channelId }),
+    markChannelRead: (channelId: string, upto: number) =>
+      rpc('mark_channel_read', { p_channel: channelId, p_upto: upto }),
     // Unread messages per Channel in a Game, and per Game; none left out.
     unreadCounts: (gameId: string) => rpc('channel_unread', { p_game: gameId }),
     gameUnread: () => rpc('game_unread', {}),

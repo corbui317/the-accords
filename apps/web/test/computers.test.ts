@@ -143,6 +143,51 @@ describe('Computer Seats', () => {
   });
 
   describe('voting on a Draw', () => {
+    async function threePlayers(name: string, computers: string[] = []) {
+      const ada = await newPlayer('Ada');
+      const bo = await newPlayer('Bo');
+      const cy = await newPlayer('Cy');
+      const gameId = await ada.service.createGame(name, {
+        nation_assignment: 'pick',
+        orders_minutes: 60,
+        computer_nations: computers,
+      });
+      const code = await inviteCode(ada, gameId);
+      await bo.service.joinGame(code);
+      await cy.service.joinGame(code);
+      await ada.service.claimNation(gameId, england);
+      await bo.service.claimNation(gameId, 'france');
+      await cy.service.claimNation(gameId, 'italy');
+      await ada.service.startGame(gameId);
+      return { ada, bo, cy, gameId };
+    }
+
+    it('end the Game in a Draw when handing a Nation to a Computer completes the agreement', async () => {
+      const t = await threePlayers('Draw by hand-over');
+      await t.ada.service.voteDraw(t.gameId, true);
+      await t.bo.service.voteDraw(t.gameId, true);
+      expect((await t.ada.service.getGame(t.gameId))?.status).toBe('active');
+      // Italy's Player goes; the Computer then agrees with everyone who is left.
+      await t.ada.service.handToComputer(t.gameId, 'italy');
+      expect((await t.ada.service.getGame(t.gameId))?.status).toBe('finished');
+    });
+
+    it('end the Game in a Draw when the one Player who had not agreed is let go', async () => {
+      const t = await threePlayers('Draw by leaving', ['germany']);
+      await t.ada.service.voteDraw(t.gameId, true);
+      await t.bo.service.voteDraw(t.gameId, true);
+      const seats = await t.ada.service.listSeats(t.gameId);
+      const votes = await t.ada.service.listDrawVotes(
+        (await t.ada.service.listPhases(t.gameId))[0]!.id,
+      );
+      // The Computer said no while Cy had not voted.
+      expect(
+        votes.find((v) => v.seat_id === seats.find((s) => s.nation === 'germany')!.id)?.agree,
+      ).toBe(false);
+      await t.ada.service.reassignNation(t.gameId, 'italy');
+      expect((await t.ada.service.getGame(t.gameId))?.status).toBe('finished');
+    });
+
     it('vote yes only once every Player has, so they never force or block a Draw', async () => {
       const ada = await newPlayer('Ada');
       const bo = await newPlayer('Bo');
@@ -219,5 +264,24 @@ describe('Computer Seats', () => {
     expect(phases.filter((p) => p.resolved_at).length).toBeGreaterThanOrEqual(4);
     // No Phase waited for a Deadline.
     expect(await resolveNow(phaseId)).toMatchObject([{ resolved: false }]);
+  });
+  it('keep the Orders they have submitted, not rewriting them or waking the resolver again', async () => {
+    const t = await computerGame(['france']);
+    const rows = await waitFor(
+      () => computerOrders(t.phaseId),
+      (r) => r.length === 1,
+    );
+    const stamp = () =>
+      adminSql<{ updated_at: string }>(
+        `select updated_at::text from public.orders where phase_id = '${t.phaseId}'`,
+      );
+    const before = await stamp();
+    const seat = await adminSql<{ id: string }>(
+      `select id from public.seats where nation = 'france' and kind = 'computer'
+       and game_id = '${t.gameId}'`,
+    );
+    await adminSql(`select public.play_computer('${t.phaseId}', '${seat[0]!.id}', '[]'::jsonb)`);
+    expect(await stamp()).toEqual(before);
+    expect((await computerOrders(t.phaseId))[0]!.orders).toEqual(rows[0]!.orders);
   });
 });

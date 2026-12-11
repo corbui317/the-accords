@@ -21,7 +21,12 @@ type OrderRow = { seat_id: string; orders: Order[]; submitted: boolean };
 
 export async function resolvePhase(phaseId: string): Promise<Outcome> {
   // Computers submit first, so a Phase never waits on them.
-  await playComputers(phaseId);
+  // A failure here must not block resolution: the Computer then gets the engine's default Orders.
+  try {
+    await playComputers(phaseId);
+  } catch (e) {
+    console.error(`Computers could not play Phase ${phaseId}:`, e);
+  }
   const skip = (reason: string): Outcome => ({ phase_id: phaseId, resolved: false, reason });
   const { rows } = await pool.query<{
     state_before: GameState;

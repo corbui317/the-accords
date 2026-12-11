@@ -308,7 +308,10 @@ describe('telling Players about new messages', () => {
     await t.ada.service.sendMessage(t.gameId, 'One', { channel: t.channel });
     await waitFor('the first push', async () => (await messageDeliveries(t.bo)).length === 1);
     await t.ada.service.sendMessage(t.gameId, 'Two', { channel: t.channel });
-    await t.bo.service.markChannelRead(t.channel);
+    await t.bo.service.markChannelRead(
+      t.channel,
+      (await t.bo.service.listMessages(t.gameId)).reduce((seq, m) => Math.max(seq, m.seq), 0),
+    );
     await adminSql(`update public.channel_notices set notified_at = now() - interval '6 minutes'`);
     await notifyNow();
     expect(await messageDeliveries(t.bo)).toHaveLength(1);

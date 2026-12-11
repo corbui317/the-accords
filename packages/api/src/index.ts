@@ -197,8 +197,8 @@ export const functions = {
     { p_game: string; p_nations: string[]; p_name?: string | undefined },
     string
   >(['p_game', 'p_nations', 'p_name']),
-  // Marks the Channel read up to now for your Seat.
-  mark_channel_read: value<{ p_channel: string }, null>(['p_channel']),
+  // Marks the Channel read for your Seat up to the last message (seq) you have been shown.
+  mark_channel_read: value<{ p_channel: string; p_upto: number }, null>(['p_channel', 'p_upto']),
   // Unread messages per Channel in a Game, and per Game; Channels and Games with none are left out.
   channel_unread: rows<{ p_game: string }, { channel_id: string; unread: number }[]>(['p_game']),
   game_unread: rows<Record<string, never>, { game_id: string; unread: number }[]>([]),

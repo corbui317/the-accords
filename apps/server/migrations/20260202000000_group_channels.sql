@@ -10,6 +10,7 @@ create table public.channel_reads (
   last_seq bigint not null,
   primary key (channel_id, seat_id)
 );
+alter table public.channel_reads enable row level security;
 
 -- Makes a group Channel with the Player's own Nation and the given others (at least two), optionally
 -- named. Returns the Channel.
@@ -49,8 +50,9 @@ begin
 end;
 $$;
 
--- Marks everything in the Channel so far as read by the Player's Seat. Never moves backwards.
-create function public.mark_channel_read(p_channel uuid) returns void
+-- Marks the Channel read by the Player's Seat up to the last message (by seq) the Player has been
+-- shown, though never past the Channel's newest. Never moves backwards.
+create function public.mark_channel_read(p_channel uuid, p_upto bigint) returns void
 language plpgsql security definer set search_path to '' as $$
 declare
   me uuid := public.current_player();
@@ -64,7 +66,7 @@ begin
   where c.id = p_channel;
   if v_seat is null then raise exception 'You are not in that Channel'; end if;
   insert into public.channel_reads (channel_id, seat_id, last_seq)
-  select p_channel, v_seat, coalesce(max(seq), 0) from public.messages where channel_id = p_channel
+  select p_channel, v_seat, least(coalesce(p_upto, 0), coalesce(max(seq), 0)) from public.messages where channel_id = p_channel
   on conflict (channel_id, seat_id) do update
     set last_seq = greatest(public.channel_reads.last_seq, excluded.last_seq);
 end;
@@ -99,11 +101,11 @@ language sql stable security definer set search_path to '' as $$
 $$;
 
 revoke all on function public.create_group_channel(uuid, text[], text) from public;
-revoke all on function public.mark_channel_read(uuid) from public;
+revoke all on function public.mark_channel_read(uuid, bigint) from public;
 revoke all on function public.unread_counts() from public;
 revoke all on function public.channel_unread(uuid) from public;
 revoke all on function public.game_unread() from public;
 grant execute on function public.create_group_channel(uuid, text[], text) to accords_player;
-grant execute on function public.mark_channel_read(uuid) to accords_player;
+grant execute on function public.mark_channel_read(uuid, bigint) to accords_player;
 grant execute on function public.channel_unread(uuid) to accords_player;
 grant execute on function public.game_unread() to accords_player;

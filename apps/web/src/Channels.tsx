@@ -47,34 +47,67 @@ export function Channels({
   const lastSeq = useRef(0);
   const known = useRef(new Set<string>());
   const log = useRef<HTMLOListElement>(null);
+  // Refreshes run one at a time (each reads from the last seq the one before it saw), and one that
+  // was started for an earlier Game is dropped.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const generation = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(
+    (reloadChannels = false): Promise<void> => {
+      const gen = generation.current;
+      const run = async () => {
+        if (gen !== generation.current) return;
+        await load(gen, reloadChannels);
+      };
+      const next = queue.current.then(run, run);
+      queue.current = next.catch(() => undefined);
+      return next;
+    },
+    [gameId],
+  );
+
+  async function load(gen: number, reloadChannels: boolean) {
     // Counted before the messages are read, so a message that arrives between the two is never
     // marked read without having been shown.
     const [counts, mutedIds] = await Promise.all([
       games.unreadCounts(gameId),
       games.mutedChannels(gameId),
     ]);
-    setMuted(mutedIds);
     const fresh = await games.listMessages(gameId, lastSeq.current);
+    const list =
+      reloadChannels ||
+      lastSeq.current === 0 ||
+      // A message in a Channel not listed yet means someone just started it.
+      fresh.some((m) => !known.current.has(m.channel_id))
+        ? await games.listChannels(gameId)
+        : undefined;
+    if (gen !== generation.current) return;
+    setMuted(mutedIds);
     setUnread(Object.fromEntries(counts.map((c) => [c.channel_id, c.unread])));
-    // A message in a Channel not listed yet means someone just started it.
-    const unknown = fresh.some((m) => !known.current.has(m.channel_id));
-    if (unknown || lastSeq.current === 0) {
-      const list = await games.listChannels(gameId);
+    if (list) {
       known.current = new Set(list.map((c) => c.id));
       setChannels(list);
     }
     if (fresh.length > 0) {
       lastSeq.current = fresh[fresh.length - 1]!.seq;
-      setMessages((all) => [...all, ...fresh]);
+      setMessages((all) => {
+        const have = new Set(all.map((m) => m.id));
+        return [...all, ...fresh.filter((m) => !have.has(m.id))];
+      });
     }
-  }, [gameId]);
+  }
+
+  // A new Game starts from nothing; a refresh still in flight for the old one is dropped.
+  useEffect(() => {
+    generation.current += 1;
+    lastSeq.current = 0;
+    known.current = new Set();
+    setMessages([]);
+    setChannels([]);
+    refresh().catch((e: Error) => setError(e.message));
+  }, [refresh]);
 
   useEffect(() => {
-    lastSeq.current = 0;
-    setMessages([]);
-    refresh().catch((e: Error) => setError(e.message));
     if (!poll) return;
     const timer = setInterval(() => {
       if (!document.hidden) void refresh().catch((e: Error) => setError(e.message));
@@ -114,11 +147,12 @@ export function Channels({
 
   // Reading the open Channel clears its count.
   const openUnread = channel ? (unread[channel.id] ?? 0) : 0;
+  const shownUpto = shown.reduce((seq, m) => Math.max(seq, m.seq), 0);
   useEffect(() => {
-    if (!visible || !channel || openUnread === 0) return;
+    if (!visible || !channel || openUnread === 0 || shownUpto === 0) return;
     setUnread((u) => ({ ...u, [channel.id]: 0 }));
-    games.markChannelRead(channel.id).catch((e: Error) => setError(e.message));
-  }, [visible, channel, openUnread]);
+    games.markChannelRead(channel.id, shownUpto).catch((e: Error) => setError(e.message));
+  }, [visible, channel, openUnread, shownUpto]);
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
@@ -127,13 +161,11 @@ export function Channels({
   async function send() {
     const body = text.trim();
     if (!body) return;
+    const to = channel ? { channel: channel.id } : withNation ? { nation: withNation } : undefined;
+    if (!to) return;
     setError('');
     try {
-      await games.sendMessage(
-        gameId,
-        body,
-        channel ? { channel: channel.id } : { nation: withNation! },
-      );
+      await games.sendMessage(gameId, body, to);
       setText('');
       await refresh();
     } catch (e) {
@@ -161,7 +193,7 @@ export function Channels({
       setGrouping(false);
       setMembers([]);
       setGroupName('');
-      await refresh();
+      await refresh(true);
       setOpen(`ch:${id}`);
     } catch (e) {
       setError((e as Error).message);

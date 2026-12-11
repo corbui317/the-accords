@@ -90,10 +90,12 @@ begin
      or ph.resolved_at is not null then
     return;
   end if;
+  -- Once submitted, a Computer's Orders stand: rewriting them would only wake the resolver again.
   insert into public.orders (phase_id, seat_id, orders, submitted)
   values (p_phase, p_seat, p_orders, true)
   on conflict (phase_id, seat_id)
-  do update set orders = excluded.orders, submitted = true, updated_at = now();
+  do update set orders = excluded.orders, submitted = true, updated_at = now()
+  where not public.orders.submitted;
 end;
 $$;
 
@@ -130,6 +132,38 @@ begin
 end;
 $$;
 
+-- Brings the Computers' votes up to date and ends the Game in a Draw if every Nation with a Player
+-- has voted yes. Called whenever the votes or who holds the Seats change. Returns whether it ended.
+create function public.settle_draw(p_game uuid) returns boolean
+language plpgsql security definer set search_path to '' as $$
+declare
+  g public.games;
+  ph public.phases;
+  v_out jsonb;
+  v_ended boolean;
+begin
+  perform public.sync_computer_votes(p_game);
+  select * into g from public.games where id = p_game;
+  if g.status <> 'active' then return false; end if;
+  select * into ph from public.phases where id = g.current_phase_id;
+  if ph.id is null or ph.resolved_at is not null then return false; end if;
+  v_out := coalesce(ph.state_before -> 'eliminated', '[]'::jsonb);
+  v_ended := exists (
+      select 1 from public.seats x
+      where x.game_id = g.id and x.user_id is not null and not (v_out ? x.nation))
+    and not exists (
+      select 1 from public.seats x
+      where x.game_id = g.id and x.user_id is not null and not (v_out ? x.nation)
+        and not exists (select 1 from public.draw_votes v
+                        where v.phase_id = ph.id and v.seat_id = x.id and v.agree));
+  if v_ended then
+    update public.phases set resolved_at = now() where id = ph.id;
+    update public.games set status = 'finished' where id = g.id;
+  end if;
+  return v_ended;
+end;
+$$;
+
 create or replace function public.vote_draw(p_game uuid, p_agree boolean) returns boolean
 language plpgsql security definer set search_path to '' as $$
 declare
@@ -155,22 +189,7 @@ begin
   insert into public.draw_votes (phase_id, seat_id, game_id, agree)
   values (ph.id, s.id, g.id, p_agree)
   on conflict (phase_id, seat_id) do update set agree = excluded.agree, updated_at = now();
-  perform public.sync_computer_votes(g.id);
-
-  v_ended := exists (
-      select 1 from public.seats x
-      where x.game_id = g.id and x.user_id is not null
-        and not (coalesce(ph.state_before -> 'eliminated', '[]'::jsonb) ? x.nation))
-    and not exists (
-      select 1 from public.seats x
-      where x.game_id = g.id and x.user_id is not null
-        and not (coalesce(ph.state_before -> 'eliminated', '[]'::jsonb) ? x.nation)
-        and not exists (select 1 from public.draw_votes v
-                        where v.phase_id = ph.id and v.seat_id = x.id and v.agree));
-  if v_ended then
-    update public.phases set resolved_at = now() where id = ph.id;
-    update public.games set status = 'finished' where id = g.id;
-  end if;
+  v_ended := public.settle_draw(g.id);
   return v_ended;
 end;
 $$;
@@ -190,7 +209,7 @@ begin
   perform public.free_seat(s, g.host_id);
   update public.seats set kind = 'computer' where id = s.id;
   perform public.sync_civil_disorder(p_game);
-  perform public.sync_computer_votes(p_game);
+  perform public.settle_draw(p_game);
   perform public.poke_resolver(g.current_phase_id);
 end;
 $$;
@@ -214,14 +233,75 @@ begin
   update public.seats set kind = 'player', user_id = null, missed_count = 0 where id = s.id;
   insert into public.seat_invites (code, seat_id) values (v_code, s.id);
   perform public.sync_civil_disorder(p_game);
-  perform public.sync_computer_votes(p_game);
+  perform public.settle_draw(p_game);
   perform public.poke_resolver(g.current_phase_id);
   return v_code;
 end;
 $$;
 
+-- free_seat and the Seat-invite part of join_game also change who has a Player, so they settle the
+-- Draw too (the baseline versions, plus that call).
+create or replace function public.join_game(p_code text) returns uuid
+language plpgsql security definer set search_path to '' as $$
+declare
+  me uuid := public.current_player();
+  g public.games;
+  s public.seats;
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  select * into g from public.games where invite_code = p_code for update;
+  if not found then
+    -- A Seat invite: take over that Nation.
+    select s2.* into s from public.seats s2 join public.seat_invites i on i.seat_id = s2.id
+    where i.code = p_code for update of s2;
+    if not found then raise exception 'That invite link is not valid'; end if;
+    select * into g from public.games where id = s.game_id for update;
+    if g.status <> 'active' then raise exception 'That Game is not in play'; end if;
+    if exists (select 1 from public.seats where game_id = g.id and user_id = me) then
+      raise exception 'You already hold a Nation in that Game';
+    end if;
+    insert into public.game_members (game_id, user_id) values (g.id, me) on conflict do nothing;
+    update public.seats set user_id = me, missed_count = 0 where id = s.id;
+    delete from public.seat_invites where seat_id = s.id;
+    perform public.sync_civil_disorder(g.id);
+    perform public.settle_draw(g.id);
+    return g.id;
+  end if;
+  if exists (select 1 from public.game_members where game_id = g.id and user_id = me) then
+    return g.id;
+  end if;
+  if g.status <> 'lobby' then raise exception 'That Game has already started'; end if;
+  if (select count(*) from public.game_members where game_id = g.id)
+     >= (select count(*) from public.seats where game_id = g.id and kind = 'player') then
+    raise exception 'That Game is full';
+  end if;
+  insert into public.game_members (game_id, user_id) values (g.id, me);
+  return g.id;
+end;
+$$;
+
+create or replace function public.free_seat(p_seat public.seats, p_host uuid) returns void
+language plpgsql security definer set search_path to '' as $$
+begin
+  if p_seat.user_id is not null then
+    delete from public.orders o using public.phases ph, public.games g
+    where o.seat_id = p_seat.id and ph.id = o.phase_id and ph.resolved_at is null and g.id = ph.game_id;
+    if p_seat.user_id <> p_host then
+      delete from public.game_members where game_id = p_seat.game_id and user_id = p_seat.user_id;
+    end if;
+  end if;
+  delete from public.draw_votes v using public.phases ph
+  where v.seat_id = p_seat.id and ph.id = v.phase_id and ph.resolved_at is null;
+  update public.seats set user_id = null, missed_count = 0 where id = p_seat.id;
+  delete from public.seat_invites where seat_id = p_seat.id;
+  perform public.sync_civil_disorder(p_seat.game_id);
+  perform public.settle_draw(p_seat.game_id);
+end;
+$$;
+
 revoke all on function public.play_computer(uuid, uuid, jsonb) from public;
 revoke all on function public.sync_computer_votes(uuid) from public;
+revoke all on function public.settle_draw(uuid) from public;
 revoke all on function public.hand_to_computer(uuid, text) from public;
 revoke all on function public.hand_to_player(uuid, text) from public;
 grant execute on function public.hand_to_computer(uuid, text) to accords_player;
