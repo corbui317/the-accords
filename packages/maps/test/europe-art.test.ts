@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { europe, europeArt, europeSvgText } from '../src/index.js';
+import { europe, europeArt, europeSvgText } from '../src/index.ts';
 
 const svgIds = [...europeSvgText.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 

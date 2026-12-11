@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { adjudicate, initialState } from '../src/index.js';
-import { orders, stateFrom } from '../src/testing.js';
-import { tinyMap } from './fixtures/tiny-map.js';
+import { adjudicate, initialState } from '../src/index.ts';
+import { orders, stateFrom } from '../src/testing.ts';
+import { tinyMap } from './fixtures/tiny-map.ts';
 
 describe('Tracer bullet on the tiny Map', () => {
   it('starts in Spring of the first year with the starting Units and home centers', () => {

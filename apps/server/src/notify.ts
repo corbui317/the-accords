@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { pool, serverSecret } from './db.ts';
-import { rules } from './game.ts';
+import { maps } from './game.ts';
+import { pendingNations, type GameState } from '@accords/engine';
 import { sendWebPush, vapidPublicKey } from './webpush.ts';
 import type { Vapid } from './webpush.ts';
 
@@ -40,7 +41,7 @@ type Candidate = {
   season: string;
   year: number;
   deadline: string;
-  state_before: unknown;
+  state_before: GameState;
   map_id: string;
 };
 type Sub = { endpoint: string; p256dh: string; auth: string };
@@ -85,8 +86,8 @@ export async function sendNotifications(): Promise<{ sent: number }> {
     );
     if (claimed.rowCount === 0) continue;
     // Only Nations with something to order are told (no Units to retreat means nothing to do).
-    const map = rules.maps[c.map_id];
-    if (!map || !rules.pendingNations(map, c.state_before).includes(c.nation)) continue;
+    const map = maps[c.map_id];
+    if (!map || !pendingNations(map, c.state_before).includes(c.nation)) continue;
 
     const { rows: subs } = await pool.query<Sub>(
       'select endpoint, p256dh, auth from public.push_subscriptions where user_id = $1',

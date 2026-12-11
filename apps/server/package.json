@@ -8,6 +8,8 @@
     "start": "node src/main.ts"
   },
   "dependencies": {
+    "@accords/engine": "*",
+    "@accords/maps": "*",
     "pg": "^8.16.3"
   },
   "devDependencies": {

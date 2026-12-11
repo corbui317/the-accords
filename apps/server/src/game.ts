@@ -1,3 +1,5 @@
+import { checkOrders, type GameState, type MapData } from '@accords/engine';
+import { europe } from '@accords/maps/data';
 import { asPlayer, pool } from './db.ts';
 
 // The game API. Every Player action is one Postgres function from apps/server/migrations, called
@@ -85,23 +87,7 @@ export async function read(playerId: string, name: string, param?: string): Prom
   });
 }
 
-// The rules engine, the Maps and the Order checks, bundled into plain JavaScript by
-// `npm run build:rules` (Node cannot load the TypeScript workspace packages directly).
-type Checked =
-  | { ok: true; orders: unknown[] }
-  | { ok: false; error: string; problems: unknown[]; general: string[] };
-type Rules = {
-  maps: Record<string, unknown>;
-  checkOrders: (map: unknown, state: unknown, nation: string, orders: unknown) => Checked;
-  adjudicate: (
-    map: unknown,
-    state: unknown,
-    orders: unknown[],
-  ) => { results: unknown; nextState: unknown };
-  pendingNations: (map: unknown, state: unknown) => string[];
-};
-const rulesFile = new URL('../rules.js', import.meta.url).href;
-export const rules = (await import(rulesFile)) as Rules;
+export const maps: Record<string, MapData> = { europe };
 
 const uuid = /^[0-9a-f-]{36}$/i;
 
@@ -116,7 +102,7 @@ export async function saveOrders(
   if (typeof phaseId !== 'string' || !uuid.test(phaseId)) {
     throw new GameError('phase_id is needed');
   }
-  const { rows } = await pool.query<{ state_before: unknown; map_id: string; nation: string }>(
+  const { rows } = await pool.query<{ state_before: GameState; map_id: string; nation: string }>(
     `select p.state_before, g.map_id, s.nation
      from public.phases p
      join public.games g on g.id = p.game_id
@@ -127,9 +113,9 @@ export async function saveOrders(
   const phase = rows[0];
   if (!phase) throw new GameError('No such Phase', 404);
   if (!phase.nation) throw new GameError('You do not hold a Seat in that Game', 403);
-  const map = rules.maps[phase.map_id];
+  const map = maps[phase.map_id];
   if (!map) throw new GameError('Unknown Map');
-  const checked = rules.checkOrders(map, phase.state_before, phase.nation, body.orders);
+  const checked = checkOrders(map, phase.state_before, phase.nation, body.orders);
   if (!checked.ok) {
     throw new GameError(checked.error, 422, {
       problems: checked.problems,

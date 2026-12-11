@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play, playFrom } from './helpers.js';
+import { play, playFrom } from './helpers.ts';
 
 describe('DATC 6.F convoys', () => {
   it('6.F.1 a Fleet in a coastal Province cannot convoy', () => {

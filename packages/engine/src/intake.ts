@@ -1,6 +1,6 @@
-import { formatOrder } from './notation.js';
-import { legalBuilds, legalOrders } from './legal.js';
-import type { GameState, MapData, NationId, Order, Unit } from './types.js';
+import { formatOrder } from './notation.ts';
+import { legalBuilds, legalOrders } from './legal.ts';
+import type { GameState, MapData, NationId, Order, Unit } from './types.ts';
 
 // Order intake: what a Nation may order in the current Phase, and the check on a list of Orders
 // a Seat wants to save. The browser offers exactly the legal Orders and the app server accepts

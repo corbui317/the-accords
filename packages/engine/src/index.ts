@@ -1,16 +1,16 @@
-import { pendingNations as pendingNationsOf } from './calendar.js';
-import { indexOf } from './map-index.js';
-import type { GameState, MapData, NationId } from './types.js';
+import { pendingNations as pendingNationsOf } from './calendar.ts';
+import { indexOf } from './map-index.ts';
+import type { GameState, MapData, NationId } from './types.ts';
 
-export * from './types.js';
-export { formatOrder, parseOrder, OrderParseError } from './notation.js';
-export { initialState } from './state.js';
-export { adjudicate } from './adjudicate.js';
-export { legalBuilds, legalOrders } from './legal.js';
-export { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from './intake.js';
-export type { Intake, OrderProblem } from './intake.js';
-export { validateMap } from './validate-map.js';
-export type { MapProblem, MapProblemCode } from './validate-map.js';
+export * from './types.ts';
+export { formatOrder, parseOrder, OrderParseError } from './notation.ts';
+export { initialState } from './state.ts';
+export { adjudicate } from './adjudicate.ts';
+export { legalBuilds, legalOrders } from './legal.ts';
+export { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from './intake.ts';
+export type { Intake, OrderProblem } from './intake.ts';
+export { validateMap } from './validate-map.ts';
+export type { MapProblem, MapProblemCode } from './validate-map.ts';
 
 /** The Nations that still have Orders to submit in the current Phase. */
 export function pendingNations(map: MapData, state: GameState): NationId[] {

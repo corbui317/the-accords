@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './helpers.js';
+import { play } from './helpers.ts';
 
 describe('DATC 6.G convoying to adjacent Provinces', () => {
   it('two Units can swap places when one of them goes by explicit Convoy', () => {

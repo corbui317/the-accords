@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './helpers.js';
+import { play } from './helpers.ts';
 
 describe('DATC 6.E head to head battles and beleaguered garrisons', () => {
   it('6.E.1 a dislodged Unit has no effect on the Province its attacker came from', () => {

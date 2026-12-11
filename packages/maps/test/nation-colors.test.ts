@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { europe } from '../src/index.js';
+import { europe } from '../src/index.ts';
 
 // Machado et al. (2009) colour-vision matrices at full severity, applied in linear RGB.
 const deficiencies = {

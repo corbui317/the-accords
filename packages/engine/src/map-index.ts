@@ -1,5 +1,5 @@
-import { splitNode } from './validate-map.js';
-import type { Coast, Destination, MapData, NationId, ProvinceData, ProvinceId } from './types.js';
+import { splitNode } from './validate-map.ts';
+import type { Coast, Destination, MapData, NationId, ProvinceData, ProvinceId } from './types.ts';
 
 /** Fast lookups over a Map, built once per Map object. */
 export class MapIndex {
@@ -7,7 +7,10 @@ export class MapIndex {
   private readonly armyNeighbours = new Map<ProvinceId, Set<ProvinceId>>();
   private readonly fleetNodes = new Map<string, Set<string>>();
 
-  constructor(readonly map: MapData) {
+  readonly map: MapData;
+
+  constructor(map: MapData) {
+    this.map = map;
     for (const province of map.provinces) this.provinceById.set(province.id, province);
     for (const [from, list] of Object.entries(map.armyAdjacency)) {
       this.armyNeighbours.set(from, new Set(list));

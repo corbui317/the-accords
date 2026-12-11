@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Maps for The Accords, each a single JSON data file.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./data": "./src/data.ts"
   },
   "dependencies": {
     "@accords/engine": "*"

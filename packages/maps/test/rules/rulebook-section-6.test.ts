@@ -2,7 +2,7 @@ import { europe } from '@accords/maps';
 import { describe, expect, it } from 'vitest';
 import { adjudicate } from '@accords/engine';
 import { orders, stateFrom } from '@accords/engine/testing';
-import { play } from './datc/helpers.js';
+import { play } from './datc/helpers.ts';
 
 describe('RULEBOOK 6 Strength', () => {
   it('gives a Unit strength 1 plus one for each successful Support', () => {

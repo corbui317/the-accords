@@ -1,4 +1,4 @@
-import type { MapData } from '../../src/index.js';
+import type { MapData } from '../../src/index.ts';
 
 /**
  * A five-Province Map for tests that do not need real geography:

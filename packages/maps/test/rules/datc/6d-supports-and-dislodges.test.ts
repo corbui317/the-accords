@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { play } from './helpers.js';
+import { play } from './helpers.ts';
 
 describe('DATC 6.D supports and dislodges', () => {
   it('6.D.1 a supported Hold prevents dislodgement', () => {

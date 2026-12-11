@@ -1,5 +1,6 @@
 import { pool } from './db.ts';
-import { rules } from './game.ts';
+import { maps } from './game.ts';
+import { adjudicate, pendingNations, type GameState, type Order } from '@accords/engine';
 
 // Resolves a Phase with the rules engine when it is ready: its Deadline has passed, or every Seat
 // that has something to order has submitted (also when no Seat with a Player has anything to
@@ -15,12 +16,12 @@ export type Outcome = {
 };
 
 type Seat = { id: string; nation: string; user_id: string | null };
-type OrderRow = { seat_id: string; orders: unknown[]; submitted: boolean };
+type OrderRow = { seat_id: string; orders: Order[]; submitted: boolean };
 
 export async function resolvePhase(phaseId: string): Promise<Outcome> {
   const skip = (reason: string): Outcome => ({ phase_id: phaseId, resolved: false, reason });
   const { rows } = await pool.query<{
-    state_before: unknown;
+    state_before: GameState;
     deadline: string;
     due: boolean;
     resolved_at: string | null;
@@ -49,12 +50,12 @@ export async function resolvePhase(phaseId: string): Promise<Outcome> {
   if (phase.status !== 'active') return skip('Game not in play');
   if (phase.paused) return skip('Game paused');
   if (!phase.current) return skip('not the current Phase');
-  const map = rules.maps[phase.map_id];
+  const map = maps[phase.map_id];
   if (!map) return skip('unknown Map');
 
   const { seats, orders: saved } = phase;
   const bySeat = new Map(saved.map((o) => [o.seat_id, o]));
-  const pending = new Set(rules.pendingNations(map, phase.state_before));
+  const pending = new Set(pendingNations(map, phase.state_before));
   const waiting = seats.filter((s) => s.user_id && pending.has(s.nation));
   const humansPlaying = seats.some((s) => s.user_id);
   // With nobody to wait for (only Civil Disorder Nations have anything to order) the Phase is
@@ -69,10 +70,10 @@ export async function resolvePhase(phaseId: string): Promise<Outcome> {
   const humans = new Set(seats.filter((s) => s.user_id).map((s) => s.id));
   const orders = saved.filter((o) => humans.has(o.seat_id)).flatMap((o) => o.orders);
   const position = {
-    ...(phase.state_before as object),
+    ...phase.state_before,
     civilDisorder: seats.filter((s) => !s.user_id).map((s) => s.nation),
   };
-  const { results, nextState } = rules.adjudicate(map, position, orders);
+  const { results, nextState } = adjudicate(map, position, orders);
 
   const missed = waiting
     .filter((s) => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from '../src/index.js';
-import type { MapData } from '../src/index.js';
-import { orders, stateFrom } from '../src/testing.js';
-import { tinyMap } from './fixtures/tiny-map.js';
+import { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from '../src/index.ts';
+import type { MapData } from '../src/index.ts';
+import { orders, stateFrom } from '../src/testing.ts';
+import { tinyMap } from './fixtures/tiny-map.ts';
 
 // Red has two home Supply Centers here, so Winter can offer two builds.
 const map: MapData = {
