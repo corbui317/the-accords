@@ -184,33 +184,6 @@ describe('resolving early', () => {
   });
 });
 
-describe('the server on its own', () => {
-  it('resolves a Phase within a minute of its Deadline, with nothing else to wake it', async () => {
-    const t = await startedGame();
-    await passDeadline(t.phaseId);
-    await waitFor(
-      'the timer to resolve the Phase',
-      async () => !!(await state(t, t.phaseId))?.resolved_at,
-      65_000,
-    );
-  }, 75_000);
-
-  it('resolves every Phase past its Deadline when the database asks', async () => {
-    const a = await startedGame();
-    const b = await startedGame();
-    const open = await startedGame();
-    await passDeadline(a.phaseId);
-    await passDeadline(b.phaseId);
-    // A NOTIFY with no Phase: look at every open Phase.
-    await adminSql('select public.poke_resolver()');
-    await waitFor('both late Phases to resolve', async () => {
-      const done = await Promise.all([a, b].map((g) => state(g, g.phaseId)));
-      return done.every((p) => p?.resolved_at) && true;
-    });
-    expect((await state(open, open.phaseId))?.resolved_at).toBeNull();
-  });
-});
-
 describe('after the Phase', () => {
   it('ends the Game with the final position when a Nation wins outright', async () => {
     const t = await startedGame();

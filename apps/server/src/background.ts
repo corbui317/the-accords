@@ -9,6 +9,11 @@ import { resolvePhase, resolvePhases } from './resolve.ts';
 // to submit resolves the Phase at once, and on `send_notifications` (poke_notifier: a Phase
 // opened). resolve_phase re-checks everything under the Game lock, and each notification is
 // claimed before it is sent, so overlapping runs are harmless.
+//
+// With service_config.resolver = 'manual' (set by the tests, never by an Operator) the minute timer
+// does not resolve Phases: the tests move Deadlines by hand and resolve them with resolve-now.ts,
+// and a timer resolving a Phase between the two would make them flaky. A Seat submitting still
+// resolves at once.
 
 const minute = 60_000;
 
@@ -64,10 +69,17 @@ async function listen(): Promise<void> {
   }
 }
 
+async function timedSweep(): Promise<void> {
+  const manual = await pool.query(
+    `select 1 from public.service_config where key = 'resolver' and value = 'manual'`,
+  );
+  if (!manual.rowCount) await sweep();
+}
+
 export function startBackground(): void {
   void listen();
   const tick = () => {
-    sweep().catch(log('Resolving'));
+    timedSweep().catch(log('Resolving'));
     notify();
   };
   tickTimer = setInterval(tick, minute);

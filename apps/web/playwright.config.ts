@@ -10,6 +10,8 @@ const baseURL = process.env.BASE_URL ?? 'http://localhost:8080';
 
 export default defineConfig({
   testDir: './e2e',
+  // Runs after webServer is up: the minute timer leaves Phases to the tests (see test/global-setup.ts).
+  globalSetup: './test/global-setup.ts',
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
