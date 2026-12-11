@@ -112,6 +112,29 @@ export type GameView = {
   arrived_by: unknown;
 } | null;
 
+export type ChannelKind = 'public' | 'private' | 'group';
+
+// A Channel with the Nations in it; a Player reads the Channels their Seat's Nation is in.
+export type ChannelRow = {
+  id: string;
+  game_id: string;
+  kind: ChannelKind;
+  created_at: string;
+  nations: string[];
+};
+
+export type MessageRow = {
+  id: string;
+  // Rises in the order messages were sent in the Game.
+  seq: number;
+  channel_id: string;
+  game_id: string;
+  sender: string;
+  phase_id: string;
+  body: string;
+  created_at: string;
+};
+
 type Shape = 'rows' | 'value';
 // The types ride along as an optional field that exists only for the compiler.
 type Op<A, R> = { shape: Shape; args: readonly string[]; types?: { args: A; result: R } };
@@ -154,6 +177,14 @@ export const functions = {
   remove_push_subscription: value<{ p_endpoint: string }, null>(['p_endpoint']),
   game_view: value<{ p_game: string }, GameView>(['p_game']),
   seat_invites: rows<{ p_game: string }, SeatInvite[]>(['p_game']),
+  // Writes to a Channel (p_channel) or, with p_to, to the private Channel with that Nation, made by
+  // the first message. Returns the Channel.
+  send_message: value<
+    { p_game: string; p_body: string; p_channel?: string; p_to?: string },
+    string
+  >(['p_game', 'p_body', 'p_channel', 'p_to']),
+  // Messages in the Game after a seq (0 for all), from the Channels the Player is in.
+  channel_messages: rows<{ p_game: string; p_after: number }, MessageRow[]>(['p_game', 'p_after']),
 };
 
 type Read<R> = { query: string; types?: { row: R } };
@@ -173,6 +204,9 @@ export const reads = {
   ),
   orders: read<OrdersRow>('select * from public.orders where phase_id = $1'),
   draw_votes: read<DrawVote>('select * from public.draw_votes where phase_id = $1'),
+  channels: read<ChannelRow>(`select c.*, array(select cm.nation from public.channel_members cm
+              where cm.channel_id = c.id order by cm.nation) as nations
+            from public.channels c where c.game_id = $1 order by c.created_at`),
   push_subscriptions: read<PushSub & { user_id: string }>(
     'select endpoint, p256dh, auth, user_id from public.push_subscriptions',
   ),

@@ -6,6 +6,7 @@ import type { GameView } from './game-service';
 import { ApiError } from './api';
 import { games, inviteUrl, nationName } from './games';
 import { Board } from './Board';
+import { Channels } from './Channels';
 import { Countdown } from './Countdown';
 import { Link } from './Link';
 import { useOrderEntry } from './OrderPanel';
@@ -25,7 +26,7 @@ const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn',
 export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'map' | 'game'>('map');
+  const [tab, setTab] = useState<'map' | 'game' | 'channels'>('map');
   const [viewId, setViewId] = useState<string | null>(null);
   const [reassign, setReassign] = useState('');
   // Results of past Phases, loaded when history opens them (a resolved Phase never changes).
@@ -267,7 +268,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
       {active ? (
         <div className="game-layout">
           <div className="tabs" role="tablist" aria-label="Game views">
-            {(['map', 'game'] as const).map((t) => (
+            {(['map', 'game', 'channels'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -277,7 +278,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 aria-controls={`pane-${t}`}
                 onClick={() => setTab(t)}
               >
-                {t === 'map' ? 'Map' : 'Game'}
+                {t === 'map' ? 'Map' : t === 'game' ? 'Game' : 'Channels'}
               </button>
             ))}
           </div>
@@ -573,6 +574,28 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
               </>
             )}
           </div>
+          {mySeat && (
+            <div
+              className="pane channels-pane"
+              role="tabpanel"
+              id="pane-channels"
+              aria-labelledby="tab-channels"
+              data-active={tab === 'channels'}
+            >
+              <Channels
+                gameId={id}
+                nations={map.nations.filter((n) => seats.some((s) => s.nation === n.id))}
+                seats={seats}
+                myNation={mySeat.nation}
+                canSend={game.status === 'active'}
+                poll={game.status === 'active'}
+                phaseLabel={(phaseId) => {
+                  const p = played.find((x) => x.id === phaseId);
+                  return p ? `${seasonName[p.season]} ${p.year}, ${p.kind}` : '';
+                }}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <>

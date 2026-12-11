@@ -37,7 +37,7 @@ describe('who can read what', () => {
 
   it('a signed-out visitor reads none of it', async () => {
     const anon = anonymousClient();
-    for (const read of ['games', 'seats', 'phases', 'members', 'profiles']) {
+    for (const read of ['games', 'seats', 'phases', 'members', 'profiles', 'channels']) {
       await expect(anon('GET', `read/${read}?id=${gameId}`), read).rejects.toThrow('Not signed in');
     }
     await expect(anon('POST', 'rpc/create_game', { p_name: 'x', p_settings: {} })).rejects.toThrow(

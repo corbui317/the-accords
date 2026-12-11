@@ -15,12 +15,14 @@ import type { Api } from './api';
 // the list of operations, with their types, is packages/api. This file names each one.
 
 export type {
+  ChannelRow,
   DrawVote,
   GamePreview,
   GameRow,
   GameSettings,
   GameView,
   MemberRow,
+  MessageRow,
   NationAssignment,
   OrdersRow,
   PhaseRow,
@@ -82,6 +84,19 @@ export function gameService(call: Api) {
       }),
     removePushSubscription: (endpoint: string) =>
       rpc('remove_push_subscription', { p_endpoint: endpoint }),
+    // Writes to one of your Channels, or to the private Channel with another Nation (the first
+    // message makes it). Returns the Channel.
+    sendMessage: (gameId: string, body: string, to: { channel: string } | { nation: string }) =>
+      rpc('send_message', {
+        p_game: gameId,
+        p_body: body,
+        ...('channel' in to ? { p_channel: to.channel } : { p_to: to.nation }),
+      }),
+    // The messages you can read in a Game after a seq (0 for all), oldest first.
+    listMessages: (gameId: string, after = 0) =>
+      rpc('channel_messages', { p_game: gameId, p_after: after }),
+    // The Channels your Seat's Nation is in.
+    listChannels: (gameId: string) => read('channels', gameId),
     // Invite codes of Nations waiting for a new Player; empty for anyone but the Host.
     seatInvites: (gameId: string) => rpc('seat_invites', { p_game: gameId }),
 
