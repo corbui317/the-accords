@@ -19,7 +19,22 @@ Put any of these in a file named `.env` next to `compose.yaml`, one `NAME=value`
 - `VAPID_SUBJECT`: a `mailto:` or `https:` address push services may use to reach you (default `https://<domain>`).
 - `PORT`: the port for plain HTTP (default 8080).
 
+- `TRUST_CLOUDFLARE`: set to `true` behind a Cloudflare Tunnel (below).
+- `ACCORDS_VERSION`: the version to run (below).
+
 Push notifications and installing the app on a phone need HTTPS, so set `DOMAIN` for those.
+
+## Running behind a Cloudflare Tunnel
+
+1. In Cloudflare Zero Trust, open Networks, then Tunnels, and add a public hostname to your tunnel. Point it at `http://localhost:8080` (use your `PORT` if you changed it). Cloudflare gives it HTTPS.
+2. Leave `DOMAIN` empty, so the bundled proxy stays off.
+3. Put `TRUST_CLOUDFLARE=true` in `.env` and run `docker compose up -d`. Sign-in throttling then tells visitors apart by the address Cloudflare reports, so one Player's wrong passwords cannot lock everyone out.
+
+Only set `TRUST_CLOUDFLARE` when every request comes through the tunnel, because anyone who can reach the port directly could fake that address.
+
+## Pinning a version
+
+By default `docker compose pull` fetches the newest release. To stay on one, put `ACCORDS_VERSION=v0.1.0` in `.env` and run `docker compose pull && docker compose up -d`. Change it to upgrade. `ACCORDS_VERSION=edge` runs the latest merge to main, which may be unfinished.
 
 ## Operator commands
 
@@ -59,6 +74,79 @@ Restore it (on this machine or a new one where `docker compose up -d` has run on
 ```
 docker compose stop app && docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d accords < accords.sql && docker compose start app
 ```
+
+## Moving to another machine
+
+1. On the old machine, back up (above) and note the version (`ACCORDS_VERSION` in `.env`, or the release you last pulled).
+2. On the new machine, set up as above with the same `.env` settings and `ACCORDS_VERSION`, and run `docker compose up -d` once so the database exists.
+3. Copy `accords.sql` over and restore it (above). A backup restores only into the same version.
+4. Check that you can sign in, then stop the old machine with `docker compose down` so only one runs.
+
+## For maintainers
+
+### Releasing
+
+Every merge to main, once its checks pass, publishes the image as `:edge` and `:<sha>`. To release it:
+
+1. On GitHub open Releases, then Draft a new release.
+2. Create a new tag `vX.Y.Z` (the first is `v0.1.0`) on the main commit you want, and give it a title.
+3. Click Publish release.
+
+The Release workflow retags that commit's image as `:vX.Y.Z` and `:latest`, without a rebuild, then deploys it to the server. It fails if the commit has no image, for example when the tag is not on main.
+
+### Branch protection on main
+
+1. In the repository open Settings, then Rules, then Rulesets, then New ruleset, then New branch ruleset.
+2. Name it `main`, set Enforcement status to Active, and under Target branches choose Add target, then Include default branch.
+3. Tick Require status checks to pass, click Add checks, and add `check` and `e2e`.
+4. Leave Require a pull request before merging unticked, or tick it with 0 required approvals.
+5. Click Create.
+
+### Server setup
+
+Once, on the Linux server (Docker with the Compose plugin and Tailscale installed, and the Cloudflare Tunnel from above):
+
+1. Make the user and the folder:
+
+   ```
+   sudo useradd --create-home --shell /bin/bash --groups docker deploy
+   sudo mkdir -p /opt/the-accords /home/deploy/.ssh
+   sudo chown deploy:deploy /opt/the-accords
+   ```
+
+2. On any machine make a key with no passphrase: `ssh-keygen -t ed25519 -N '' -f deploy_key`. Put `deploy_key.pub` in `/home/deploy/.ssh/authorized_keys` on the server, then run `sudo chown -R deploy:deploy /home/deploy/.ssh && sudo chmod 700 /home/deploy/.ssh && sudo chmod 600 /home/deploy/.ssh/authorized_keys`.
+3. Put your settings in `/opt/the-accords/.env` (see Optional settings; at least `TRUST_CLOUDFLARE=true`). The first deploy needs nothing else in that folder.
+4. Get the server's host key for `DEPLOY_KNOWN_HOSTS`: run `ssh-keyscan -H <tailnet name or IP>` from a machine on your tailnet, and check it against `/etc/ssh/ssh_host_ed25519_key.pub` on the server.
+
+### Tailscale
+
+1. In the Tailscale admin console open Access controls and add the tag and a rule that lets it reach only SSH on the server (replace the address with the server's tailnet IP):
+
+   ```
+   "tagOwners": { "tag:ci": ["autogroup:admin"] },
+   "acls": [{ "action": "accept", "src": ["tag:ci"], "dst": ["100.x.y.z:22"] }]
+   ```
+
+   If you use `grants` instead of `acls`, the equivalent is `{ "src": ["tag:ci"], "dst": ["100.x.y.z"], "ip": ["tcp:22"] }`.
+
+2. Open Settings, then OAuth clients, then Generate OAuth client. Give it the Auth Keys scope with write access and the tag `tag:ci`. Copy the client ID and secret for the secrets below.
+
+### GitHub secrets
+
+1. In the repository open Settings, then Environments, then New environment, and name it `production`.
+2. Under Environment secrets add:
+   - `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET`: from the Tailscale OAuth client.
+   - `DEPLOY_HOST`: the server's tailnet name or IP.
+   - `DEPLOY_SSH_KEY`: the whole contents of `deploy_key` (the private key).
+   - `DEPLOY_KNOWN_HOSTS`: the line from `ssh-keyscan`.
+
+### What a deploy does
+
+In `/opt/the-accords` it backs up the database to `backups/accords-<time>-<old version>.sql` (the 7 newest are kept), copies that release's `compose.yaml`, sets `ACCORDS_VERSION` in `.env`, runs `docker compose pull` and `up -d`, and fails, printing the app's logs, if `/api/session` does not answer within 120 seconds.
+
+### Rollback
+
+On GitHub open Actions, then Release, then Run workflow, and enter the older version (for example `v0.1.0`). It deploys that version without retagging. If the newer version had changed the database, the older app stops on start; restore the backup from before the upgrade (the newest file in `backups/` named for the older version) as in Backup and restore, using `docker compose` in `/opt/the-accords`. Restore only in that case: a backup taken by the older version restores fine into it, but anything done since is lost.
 
 ## Developing
 
