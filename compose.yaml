@@ -2,10 +2,11 @@
 # Optional settings go in a `.env` file next to it, one NAME=value per line (see each below).
 # For HTTPS, point a domain at this machine, open ports 80 and 443 and put DOMAIN=your.domain in
 # `.env`: a bundled Caddy proxy then serves https://your.domain with an automatic certificate.
-# Upgrade: `docker compose pull && docker compose up -d`.
+# Upgrade: `docker compose pull && docker compose up -d`. Set ACCORDS_VERSION=v0.1.0 in `.env` to
+# stay on one version (default: latest).
 services:
   app:
-    image: ghcr.io/corbui317/the-accords:latest
+    image: ghcr.io/corbui317/the-accords:${ACCORDS_VERSION:-latest}
     # Developers: `docker compose up --build` builds this image from the code instead.
     build: .
     restart: unless-stopped

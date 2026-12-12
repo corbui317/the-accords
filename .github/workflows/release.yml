@@ -1,16 +1,23 @@
 # Publishing a GitHub Release vX.Y.Z retags the image CI already built for that commit as :vX.Y.Z
-# and :latest. No rebuild.
+# and :latest (no rebuild), then deploys it to the home server. Run by hand with a version to
+# deploy that version (a rollback, for example) without retagging.
 name: Release
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to deploy, for example v0.1.0'
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   retag:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,3 +42,42 @@ jobs:
             exit 1
           }
           docker buildx imagetools create -t "$IMAGE:$TAG" -t "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+
+  deploy:
+    needs: retag
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERSION: ${{ github.event.release.tag_name || inputs.version }}
+    steps:
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version '$VERSION' is not vX.Y.Z"; exit 1; }
+      # The tag's compose.yaml is the one copied to the server.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VERSION }}
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh_opts=(-i ~/.ssh/id_deploy -o IdentitiesOnly=yes)
+          scp "${ssh_opts[@]}" compose.yaml "deploy@$DEPLOY_HOST:/opt/the-accords/compose.yaml"
+          # shellcheck disable=SC2029 # the version is meant to expand here
+          ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" "cd /opt/the-accords && bash -s -- '$VERSION'" < scripts/deploy.sh
