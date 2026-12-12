@@ -2,15 +2,18 @@
 # Optional settings go in a `.env` file next to it, one NAME=value per line (see each below).
 # For HTTPS, point a domain at this machine, open ports 80 and 443 and put DOMAIN=your.domain in
 # `.env`: a bundled Caddy proxy then serves https://your.domain with an automatic certificate.
-# Upgrade: `docker compose pull && docker compose up -d`.
+# Behind a Cloudflare Tunnel: point the hostname at http://localhost:8080, leave DOMAIN empty and set
+# TRUST_CLOUDFLARE=true and BIND_ADDRESS=127.0.0.1.
+# Upgrade: `docker compose pull && docker compose up -d`. Set ACCORDS_VERSION=v0.1.0 in `.env` to
+# stay on one version (default: latest).
 services:
   app:
-    image: ghcr.io/corbui317/the-accords:latest
+    image: ghcr.io/corbui317/the-accords:${ACCORDS_VERSION:-latest}
     # Developers: `docker compose up --build` builds this image from the code instead.
     build: .
     restart: unless-stopped
     ports:
-      - '${PORT:-8080}:8080'
+      - '${BIND_ADDRESS:-0.0.0.0}:${PORT:-8080}:8080'
     environment:
       DATABASE_URL: postgres://postgres:accords@db:5432/accords
       DOMAIN: ${DOMAIN:-}
@@ -23,6 +26,9 @@ services:
       # the redirect URI https://<your domain>/api/google/callback and set both.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Optional: set to true behind a Cloudflare Tunnel, so sign-in throttling uses each visitor's
+      # real address (the CF-Connecting-IP header) instead of the tunnel's.
+      TRUST_CLOUDFLARE: ${TRUST_CLOUDFLARE:-}
     depends_on:
       db:
         condition: service_healthy

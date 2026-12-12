@@ -25,6 +25,7 @@ import {
   unseal,
 } from './accounts.ts';
 import pg from 'pg';
+import { clientAddress } from './address.ts';
 import { startBackground, stopBackground } from './background.ts';
 import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
@@ -115,14 +116,6 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 // those are refused until the 15 minutes are up.
 const byUsername = new Throttle(5, 15 * 60_000);
 const byAddress = new Throttle(50, 15 * 60_000);
-
-// Behind the bundled proxy (DOMAIN set) the client's address is the one Caddy put last in
-// x-forwarded-for; otherwise it is the connection's.
-function clientAddress(req: IncomingMessage): string {
-  const forwarded = process.env.DOMAIN && req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string') return forwarded.split(',').pop()!.trim();
-  return req.socket.remoteAddress ?? '';
-}
 
 function json(res: ServerResponse, status: number, data: unknown, headers = {}): void {
   res.writeHead(status, { 'content-type': 'application/json', ...headers });
