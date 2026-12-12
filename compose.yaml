@@ -23,6 +23,9 @@ services:
       # the redirect URI https://<your domain>/api/google/callback and set both.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Optional: set to true behind a Cloudflare Tunnel, so sign-in throttling uses each visitor's
+      # real address (the CF-Connecting-IP header) instead of the tunnel's.
+      TRUST_CLOUDFLARE: ${TRUST_CLOUDFLARE:-}
     depends_on:
       db:
         condition: service_healthy
