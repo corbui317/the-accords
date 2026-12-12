@@ -3,7 +3,7 @@
 # For HTTPS, point a domain at this machine, open ports 80 and 443 and put DOMAIN=your.domain in
 # `.env`: a bundled Caddy proxy then serves https://your.domain with an automatic certificate.
 # Behind a Cloudflare Tunnel: point the hostname at http://localhost:8080, leave DOMAIN empty and set
-# TRUST_CLOUDFLARE=true.
+# TRUST_CLOUDFLARE=true and BIND_ADDRESS=127.0.0.1.
 # Upgrade: `docker compose pull && docker compose up -d`. Set ACCORDS_VERSION=v0.1.0 in `.env` to
 # stay on one version (default: latest).
 services:
@@ -13,7 +13,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - '${PORT:-8080}:8080'
+      - '${BIND_ADDRESS:-0.0.0.0}:${PORT:-8080}:8080'
     environment:
       DATABASE_URL: postgres://postgres:accords@db:5432/accords
       DOMAIN: ${DOMAIN:-}

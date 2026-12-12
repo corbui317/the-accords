@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   retag:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -45,19 +45,26 @@ jobs:
 
   deploy:
     needs: retag
-    if: ${{ !cancelled() && !failure() }}
+    if: ${{ !cancelled() && !failure() && !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     env:
       VERSION: ${{ github.event.release.tag_name || inputs.version }}
     steps:
       - name: Check the version
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version '$VERSION' is not vX.Y.Z"; exit 1; }
-      # The tag's compose.yaml is the one copied to the server.
+      # deploy.sh comes from main, so a rollback to an older tag still gets its fixes; compose.yaml
+      # comes from the tag, to match that version's image.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.VERSION }}
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: Take the version's compose.yaml
+        run: git show "$VERSION:compose.yaml" > compose.version.yaml
       - uses: tailscale/github-action@v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -78,6 +85,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
           ssh_opts=(-i ~/.ssh/id_deploy -o IdentitiesOnly=yes)
-          scp "${ssh_opts[@]}" compose.yaml "deploy@$DEPLOY_HOST:/opt/the-accords/compose.yaml"
-          # shellcheck disable=SC2029 # the version is meant to expand here
-          ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" "cd /opt/the-accords && bash -s -- '$VERSION'" < scripts/deploy.sh
+          scp "${ssh_opts[@]}" compose.version.yaml "deploy@$DEPLOY_HOST:/opt/the-accords/compose.yaml.new"
+          scp "${ssh_opts[@]}" scripts/deploy.sh "deploy@$DEPLOY_HOST:/opt/the-accords/deploy.sh"
+          # shellcheck disable=SC2029 # the version is meant to expand here (checked above)
+          ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" "cd /opt/the-accords && bash ./deploy.sh '$VERSION'" </dev/null

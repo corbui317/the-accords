@@ -27,4 +27,11 @@ describe('clientAddress', () => {
     vi.stubEnv('TRUST_CLOUDFLARE', 'true');
     expect(clientAddress(request({}))).toBe('10.0.0.1');
   });
+
+  it('ignores CF-Connecting-IP when DOMAIN is set, since Caddy passes it through', () => {
+    vi.stubEnv('TRUST_CLOUDFLARE', 'true');
+    vi.stubEnv('DOMAIN', 'accords.example.com');
+    const req = request({ 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '5.6.7.8' });
+    expect(clientAddress(req)).toBe('5.6.7.8');
+  });
 });

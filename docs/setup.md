@@ -18,19 +18,19 @@ Put any of these in a file named `.env` next to `compose.yaml`, one `NAME=value`
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: "Sign in with Google". In Google Cloud, create an OAuth client (Web application) with the redirect URI `https://<domain>/api/google/callback`. Needs HTTPS (`DOMAIN`).
 - `VAPID_SUBJECT`: a `mailto:` or `https:` address push services may use to reach you (default `https://<domain>`).
 - `PORT`: the port for plain HTTP (default 8080).
-
+- `BIND_ADDRESS`: the address that port listens on (default all). Set `127.0.0.1` to reach it only from this machine, for example behind a tunnel.
 - `TRUST_CLOUDFLARE`: set to `true` behind a Cloudflare Tunnel (below).
 - `ACCORDS_VERSION`: the version to run (below).
 
-Push notifications and installing the app on a phone need HTTPS, so set `DOMAIN` for those.
+Push notifications and installing the app on a phone need HTTPS, so set `DOMAIN` (or use a Cloudflare Tunnel) for those.
 
 ## Running behind a Cloudflare Tunnel
 
 1. In Cloudflare Zero Trust, open Networks, then Tunnels, and add a public hostname to your tunnel. Point it at `http://localhost:8080` (use your `PORT` if you changed it). Cloudflare gives it HTTPS.
-2. Leave `DOMAIN` empty, so the bundled proxy stays off.
-3. Put `TRUST_CLOUDFLARE=true` in `.env` and run `docker compose up -d`. Sign-in throttling then tells visitors apart by the address Cloudflare reports, so one Player's wrong passwords cannot lock everyone out.
+2. Leave `DOMAIN` empty, so the bundled proxy stays off. Push and installing on a phone work over the tunnel's HTTPS; set `VAPID_SUBJECT` to a real `mailto:` or `https:` address.
+3. Put `TRUST_CLOUDFLARE=true` and `BIND_ADDRESS=127.0.0.1` in `.env` and run `docker compose up -d`. Sign-in throttling then tells visitors apart by the address Cloudflare reports, so one Player's wrong passwords cannot lock everyone out.
 
-Only set `TRUST_CLOUDFLARE` when every request comes through the tunnel, because anyone who can reach the port directly could fake that address.
+Only set `TRUST_CLOUDFLARE` when every request comes through the tunnel, because anyone who can reach the port directly could fake that address. `BIND_ADDRESS=127.0.0.1` makes sure of that when `cloudflared` runs on the same machine. It is ignored when `DOMAIN` is set.
 
 ## Pinning a version
 
@@ -89,7 +89,7 @@ docker compose stop app && docker compose exec -T db psql -q -v ON_ERROR_STOP=1 
 Every merge to main, once its checks pass, publishes the image as `:edge` and `:<sha>`. To release it:
 
 1. On GitHub open Releases, then Draft a new release.
-2. Create a new tag `vX.Y.Z` (the first is `v0.1.0`) on the main commit you want, and give it a title.
+2. Wait until that commit's CI run on main has finished its `publish` job. Create a new tag `vX.Y.Z` (the first is `v0.1.0`) on that commit, and give it a title. Leave Set as a pre-release unticked: pre-releases are not retagged or deployed.
 3. Click Publish release.
 
 The Release workflow retags that commit's image as `:vX.Y.Z` and `:latest`, without a rebuild, then deploys it to the server. It fails if the commit has no image, for example when the tag is not on main.
@@ -115,7 +115,7 @@ Once, on the Linux server (Docker with the Compose plugin and Tailscale installe
    ```
 
 2. On any machine make a key with no passphrase: `ssh-keygen -t ed25519 -N '' -f deploy_key`. Put `deploy_key.pub` in `/home/deploy/.ssh/authorized_keys` on the server, then run `sudo chown -R deploy:deploy /home/deploy/.ssh && sudo chmod 700 /home/deploy/.ssh && sudo chmod 600 /home/deploy/.ssh/authorized_keys`.
-3. Put your settings in `/opt/the-accords/.env` (see Optional settings; at least `TRUST_CLOUDFLARE=true`). The first deploy needs nothing else in that folder.
+3. Put your settings in `/opt/the-accords/.env` (see Optional settings; at least `TRUST_CLOUDFLARE=true`, `BIND_ADDRESS=127.0.0.1` and `VAPID_SUBJECT`). The first deploy needs nothing else in that folder.
 4. Get the server's host key for `DEPLOY_KNOWN_HOSTS`: run `ssh-keyscan -H <tailnet name or IP>` from a machine on your tailnet, and check it against `/etc/ssh/ssh_host_ed25519_key.pub` on the server.
 
 ### Tailscale
@@ -142,7 +142,7 @@ Once, on the Linux server (Docker with the Compose plugin and Tailscale installe
 
 ### What a deploy does
 
-In `/opt/the-accords` it backs up the database to `backups/accords-<time>-<old version>.sql` (the 7 newest are kept), copies that release's `compose.yaml`, sets `ACCORDS_VERSION` in `.env`, runs `docker compose pull` and `up -d`, and fails, printing the app's logs, if `/api/session` does not answer within 120 seconds.
+It copies `scripts/deploy.sh` from main and that release's `compose.yaml` to `/opt/the-accords`, and runs the script there. The script backs up the database to `backups/accords-<time>-<old version>.sql` (readable only by `deploy`; the 7 newest are kept), puts the new `compose.yaml` in place, runs `docker compose pull` and `up -d`, and fails, printing the app's logs, if `/api/config` does not answer within 120 seconds. Only when the app is up does it set `ACCORDS_VERSION` in `.env`, so `.env` always names the last version that came up. Deploys never overlap: a second one waits for the first.
 
 ### Rollback
 

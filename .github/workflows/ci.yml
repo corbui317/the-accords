@@ -56,6 +56,10 @@ jobs:
     if: github.event_name == 'push'
     needs: [check, e2e]
     runs-on: ubuntu-latest
+    # A newer merge replaces an older one still publishing, so :edge never goes backwards.
+    concurrency:
+      group: publish-edge
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
