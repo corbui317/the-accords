@@ -57,7 +57,7 @@ function uniqueName(label: string): string {
 async function signUp(base: string, body: Record<string, unknown>) {
   const res = await fetch(`${base}/api/sign-up`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: base },
     body: JSON.stringify({ password, ...body }),
   });
   return { status: res.status, data: await res.json() };
@@ -176,7 +176,7 @@ describe('Google sign-in', () => {
     await expect(half('POST', 'google/code', { code: '000000' })).rejects.toThrow('Wrong code');
     const res = await fetch(`${extras}/api/google/code`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: second.google! },
+      headers: { 'content-type': 'application/json', origin: extras, cookie: second.google! },
       body: JSON.stringify({ code: await freshTotpCode(secret) }),
     });
     expect(await res.json()).toMatchObject({ username: sub, twoFactor: true });

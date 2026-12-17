@@ -7,15 +7,16 @@ import {
   AccountError,
   addTwoFactor,
   choosePassword,
-  clearedSessionCookieHeader,
+  clearedSessionCookieHeaders,
   endSessions,
   googleAccount,
   JoinCodeError,
   removeTwoFactor,
   resetPassword,
   sessionAccount,
+  hostSessionCookie,
   sessionCookie,
-  sessionCookieHeader,
+  sessionCookieHeaders,
   sessionToken,
   seal,
   signIn,
@@ -30,6 +31,7 @@ import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { vapidKeys } from './notify.ts';
+import { cookieValues, sameOrigin, setSecurityHeaders } from './security.ts';
 import {
   addressFailures,
   BusyError,
@@ -87,11 +89,15 @@ async function me(accountId: string, sessionVersion?: number): Promise<Me | null
 }
 
 function cookie(req: IncomingMessage, name: string): string | undefined {
-  for (const part of (req.headers.cookie ?? '').split(';')) {
-    const [k, ...v] = part.trim().split('=');
-    if (k === name) return v.join('=');
-  }
-  return undefined;
+  return cookieValues(req, name)[0];
+}
+
+// The session token the request carries: the __Host- one if there is one, else the old name's. A
+// name sent twice with different values (someone planted a second cookie) is refused.
+function sessionTokenOf(req: IncomingMessage): string | undefined {
+  const named = [hostSessionCookie, sessionCookie].map((name) => cookieValues(req, name));
+  if (named.some((values) => new Set(values).size > 1)) return undefined;
+  return named[0]![0] ?? named[1]![0];
 }
 
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -178,7 +184,7 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
       return redirect(res, '/?google=code', [googleCookieHeader(pending, secure)]);
     }
     const token = sessionToken(secret, account);
-    redirect(res, '/', [sessionCookieHeader(token, secure), clearedGoogleCookie]);
+    redirect(res, '/', [...sessionCookieHeaders(token, secure), clearedGoogleCookie]);
   } catch (e) {
     if (!(e instanceof AccountError)) throw e;
     if (e instanceof JoinCodeError && (await countAddresses())) {
@@ -192,6 +198,11 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
 async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
   const route = `${req.method} ${path}`;
   const secure = req.headers['x-forwarded-proto'] === 'https';
+
+  // Only pages of this server may change anything.
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) {
+    return json(res, 403, { error: 'This request did not come from this site' });
+  }
 
   // The address as the throttle counts it, or null when the tests turned that off.
   const address = (await countAddresses()) ? addressKey(clientAddress(req)) : null;
@@ -222,7 +233,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     if (account === 'code needed') return json(res, 200, { codeNeeded: true });
     const token = sessionToken(secret, account);
     return json(res, 200, await me(account.id), {
-      'set-cookie': sessionCookieHeader(token, secure),
+      'set-cookie': sessionCookieHeaders(token, secure),
     });
   }
   if (googleOn && route === 'GET /api/google/start') {
@@ -238,7 +249,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     const account = await signInWithCode(pending, (await body(req)).code);
     return json(res, 200, await me(account.id), {
       'set-cookie': [
-        sessionCookieHeader(sessionToken(secret, account), secure),
+        ...sessionCookieHeaders(sessionToken(secret, account), secure),
         clearedGoogleCookie,
       ],
     });
@@ -246,14 +257,14 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   // Ends the session on the server too, by bumping the account's session version (which signs the
   // Player out on every device).
   if (route === 'POST /api/sign-out') {
-    const session = sessionAccount(secret, cookie(req, sessionCookie));
+    const session = sessionAccount(secret, sessionTokenOf(req));
     if (session) await endSessions(session.id, session.version);
-    return json(res, 200, {}, { 'set-cookie': clearedSessionCookieHeader() });
+    return json(res, 200, {}, { 'set-cookie': clearedSessionCookieHeaders(secure) });
   }
   // The public half of the Web Push key pair, which the browser subscribes with.
   if (route === 'GET /api/push-key') return json(res, 200, { publicKey: pushKey });
 
-  const session = sessionAccount(secret, cookie(req, sessionCookie));
+  const session = sessionAccount(secret, sessionTokenOf(req));
   const player = session && (await me(session.id, session.version));
   if (!player) return json(res, 401, { error: 'Not signed in' });
 
@@ -335,6 +346,7 @@ async function web(res: ServerResponse, path: string): Promise<void> {
 
 const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? '/', 'http://x').pathname;
+  setSecurityHeaders(res);
   try {
     if (path.startsWith('/api/')) await api(req, res, path);
     else await web(res, path);
