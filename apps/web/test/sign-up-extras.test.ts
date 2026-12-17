@@ -3,21 +3,26 @@ import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshTotpCode } from '../e2e/support/totp';
-import { apiClient, password } from './support';
+import { adminSql, apiClient, password } from './support';
 
-// The extras an Operator switches on by env: JOIN_CODE and Google sign-in. A second app server
-// runs with them (in a one-off container next to `docker compose up`), with a stand-in for
-// Google's token endpoint.
+// The extras an Operator switches on: invite-only sign-up and Google sign-in. A second app server
+// runs with Google on (in a one-off container next to `docker compose up`), with a stand-in for
+// Google's token endpoint. It has a database of its own, so switching invite-only on there cannot
+// stop the other tests signing up on the main server.
 
 const run = promisify(execFile);
 const root = new URL('../../..', import.meta.url).pathname;
 const extras = 'http://localhost:8081';
-const joinCode = 'open-sesame';
+const database = 'accords_extras';
 let container = '';
 
+const sql = <T = Record<string, unknown>>(query: string) => adminSql<T>(query, database);
+
 beforeAll(async () => {
+  await adminSql(`drop database if exists ${database} with (force)`);
+  await adminSql(`create database ${database}`);
   const env = {
-    JOIN_CODE: joinCode,
+    DATABASE_URL: `postgres://postgres:accords@db:5432/${database}`,
     GOOGLE_CLIENT_ID: 'test-client',
     GOOGLE_CLIENT_SECRET: 'test-secret',
     GOOGLE_TOKEN_URL: 'http://localhost:9999/token',
@@ -40,14 +45,18 @@ beforeAll(async () => {
         () => false,
       )
     )
-      return;
+      break;
     await new Promise((r) => setTimeout(r, 500));
+    if (i === 119) throw new Error('The second app server did not start');
   }
-  throw new Error('The second app server did not start');
+  // This server counts accounts only, like the main one (see manualResolver in support.ts); the
+  // last test turns the address throttle on.
+  await sql(`insert into public.service_config (key, value) values ('throttle', 'off')`);
 }, 90_000);
 
 afterAll(async () => {
   if (container) await run('docker', ['rm', '-f', container]);
+  await adminSql(`drop database if exists ${database} with (force)`);
 });
 
 function uniqueName(label: string): string {
@@ -60,7 +69,8 @@ async function signUp(base: string, body: Record<string, unknown>) {
     headers: { 'content-type': 'application/json', origin: base },
     body: JSON.stringify({ password, ...body }),
   });
-  return { status: res.status, data: await res.json() };
+  const cookie = res.headers.getSetCookie()[0]?.split(';')[0];
+  return { status: res.status, data: await res.json(), cookie };
 }
 
 // Signs in with Google through the stand-in: start, then come back to the callback with a code,
@@ -85,26 +95,111 @@ async function googleSignIn(sub: string, start = '') {
   };
 }
 
-describe('JOIN_CODE', () => {
-  it('is not asked for when unset', async () => {
-    expect(await apiClient()('GET', 'config')).toEqual({ joinCode: false, google: false });
-    expect((await signUp('http://localhost:8080', { username: uniqueName('free') })).status).toBe(
-      200,
-    );
+let operator: ReturnType<typeof apiClient>;
+
+// A new invite code, made by the Operator.
+async function freshInvite() {
+  return operator<{ code: string; expiresAt: string }>('POST', 'operator/invites');
+}
+
+describe('invite codes', () => {
+  it('leave sign-up open until the Operator switches invite-only on', async () => {
+    expect(await apiClient(undefined, extras)('GET', 'config')).toEqual({
+      inviteOnly: false,
+      google: true,
+    });
+    // The first account on a server is its Operator.
+    const first = await signUp(extras, { username: uniqueName('olly') });
+    expect(first.data).toMatchObject({ operator: true });
+    operator = apiClient(first.cookie, extras);
+    expect((await signUp(extras, { username: uniqueName('free') })).status).toBe(200);
   });
 
-  it('when set, is needed to sign up', async () => {
+  it('are managed by the Operator only', async () => {
+    const pat = apiClient((await signUp(extras, { username: uniqueName('pat') })).cookie, extras);
+    for (const [method, path] of [
+      ['GET', 'operator/invites'],
+      ['POST', 'operator/invites'],
+      ['PUT', 'operator/invite-only'],
+    ] as const) {
+      await expect(pat(method, path, method === 'GET' ? undefined : {})).rejects.toThrow(
+        'Only the Operator can do that',
+      );
+    }
+  });
+
+  it('are asked for once invite-only is on', async () => {
+    await operator('PUT', 'operator/invite-only', { inviteOnly: true });
     expect(await apiClient(undefined, extras)('GET', 'config')).toEqual({
-      joinCode: true,
+      inviteOnly: true,
       google: true,
     });
     expect((await signUp(extras, { username: uniqueName('none') })).data.error).toBe(
-      'Enter the join code from the Operator',
+      'Enter an invite code from the Operator',
     );
+    const wrong = await signUp(extras, { username: uniqueName('wrong'), invite: 'ABCD-EFGH-JKLM' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.data.error).toMatch(/does not work/);
+  });
+
+  it('work once, however the code is typed, and are then gone from the list', async () => {
+    const { code } = await freshInvite();
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    const listed = () => operator<{ invites: unknown[] }>('GET', 'operator/invites');
+    const before = (await listed()).invites.length;
+    const typed = code.toLowerCase().replaceAll('-', ' ');
+    expect((await signUp(extras, { username: uniqueName('one'), invite: typed })).status).toBe(200);
+    expect((await listed()).invites.length).toBe(before - 1);
+    const again = await signUp(extras, { username: uniqueName('two'), invite: code });
+    expect(again.data.error).toMatch(/does not work/);
+  });
+
+  it('are kept only as a hash', async () => {
+    const { code } = await freshInvite();
+    const rows = await sql<{ code_hash: string }>(`select code_hash from public.invites`);
+    expect(rows.every((r) => /^[0-9a-f]{64}$/.test(r.code_hash))).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(code.replaceAll('-', ''));
+  });
+
+  it('are used up only when the account is made', async () => {
+    const { code } = await freshInvite();
+    const taken = uniqueName('taken');
+    await signUp(extras, { username: taken, invite: (await freshInvite()).code });
+    expect((await signUp(extras, { username: taken, invite: code })).data.error).toBe(
+      'That username is taken',
+    );
+    expect((await signUp(extras, { username: 'x', invite: code })).status).toBe(400);
+    expect((await signUp(extras, { username: uniqueName('then'), invite: code })).status).toBe(200);
+  });
+
+  it('expire after 7 days', async () => {
+    const { code, expiresAt } = await freshInvite();
+    const days = (new Date(expiresAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.99);
+    expect(days).toBeLessThan(7.01);
+    await sql(`update public.invites set expires_at = now() - interval '1 second'`);
     expect(
-      (await signUp(extras, { username: uniqueName('wrong'), joinCode: 'nope' })).data.error,
-    ).toBe('Wrong join code');
-    expect((await signUp(extras, { username: uniqueName('right'), joinCode })).status).toBe(200);
+      (await signUp(extras, { username: uniqueName('late'), invite: code })).data.error,
+    ).toMatch(/does not work/);
+    const { invites } = await operator<{ invites: unknown[] }>('GET', 'operator/invites');
+    expect(invites).toEqual([]);
+  });
+
+  it('can be revoked while unused', async () => {
+    const { code } = await freshInvite();
+    const { invites } = await operator<{ invites: { id: string; createdBy: string }[] }>(
+      'GET',
+      'operator/invites',
+    );
+    expect(invites).toHaveLength(1);
+    await operator('POST', 'operator/invites/revoke', { id: invites[0]!.id });
+    expect(
+      (await signUp(extras, { username: uniqueName('revoked'), invite: code })).data.error,
+    ).toMatch(/does not work/);
+    expect((await operator<{ invites: unknown[] }>('GET', 'operator/invites')).invites).toEqual([]);
+    await expect(
+      operator('POST', 'operator/invites/revoke', { id: invites[0]!.id }),
+    ).rejects.toThrow('No such invite');
   });
 });
 
@@ -115,7 +210,10 @@ describe('Google sign-in', () => {
   });
 
   it('sends the Player to Google with state and PKCE', async () => {
-    const { started } = await googleSignIn(uniqueName('g'), `?joinCode=${joinCode}`);
+    const { started } = await googleSignIn(
+      uniqueName('g'),
+      `?invite=${(await freshInvite()).code}`,
+    );
     expect(started.origin).toBe('https://accounts.google.com');
     expect(Object.fromEntries(started.searchParams)).toMatchObject({
       client_id: 'test-client',
@@ -125,13 +223,13 @@ describe('Google sign-in', () => {
     });
   });
 
-  it('makes an account the first time (with the join code) and signs into it after', async () => {
+  it('makes an account the first time (with an invite code) and signs into it after', async () => {
     const sub = uniqueName('ada');
     const refused = await googleSignIn(sub);
-    expect(refused).toMatchObject({ status: 302, location: '/?google=join-code' });
+    expect(refused).toMatchObject({ status: 302, location: '/?google=invite' });
     expect(refused.session).toBeUndefined();
 
-    const first = await googleSignIn(sub, `?joinCode=${joinCode}`);
+    const first = await googleSignIn(sub, `?invite=${(await freshInvite()).code}`);
     expect(first).toMatchObject({ status: 302, location: '/' });
     const me = await apiClient(first.session, extras)<{ id: string; username: string }>(
       'GET',
@@ -139,7 +237,7 @@ describe('Google sign-in', () => {
     );
     expect(me.username).toBe(sub);
 
-    // The same Google account again: the same account, no join code needed.
+    // The same Google account again: the same account, no invite code needed.
     const again = await googleSignIn(sub);
     expect(again.location).toBe('/');
     expect(await apiClient(again.session, extras)('GET', 'session')).toMatchObject({ id: me.id });
@@ -147,8 +245,8 @@ describe('Google sign-in', () => {
 
   it('gives a taken username a suffix', async () => {
     const name = uniqueName('bob');
-    await signUp(extras, { username: name, joinCode });
-    const { session } = await googleSignIn(name, `?joinCode=${joinCode}`);
+    await signUp(extras, { username: name, invite: (await freshInvite()).code });
+    const { session } = await googleSignIn(name, `?invite=${(await freshInvite()).code}`);
     const { username } = await apiClient(session, extras)<{ username: string }>('GET', 'session');
     expect(username).toMatch(new RegExp(`^${name}_[0-9a-f]{4}$`));
   });
@@ -158,13 +256,16 @@ describe('Google sign-in', () => {
       redirect: 'manual',
     });
     expect(res.headers.get('location')).toBe('/?google=failed');
-    const other = await googleSignIn(uniqueName('other-app'), `?joinCode=${joinCode}`);
+    const other = await googleSignIn(
+      uniqueName('other-app'),
+      `?invite=${(await freshInvite()).code}`,
+    );
     expect(other).toMatchObject({ location: '/?google=failed', session: undefined });
   });
 
   it('asks a Player with two-factor on for their code', async () => {
     const sub = uniqueName('cy');
-    const first = await googleSignIn(sub, `?joinCode=${joinCode}`);
+    const first = await googleSignIn(sub, `?invite=${(await freshInvite()).code}`);
     const cy = apiClient(first.session, extras);
     const { secret } = await cy<{ secret: string }>('POST', 'two-factor/new');
     await cy('PUT', 'two-factor', { secret, code: await freshTotpCode(secret) });
@@ -183,4 +284,62 @@ describe('Google sign-in', () => {
     const session = res.headers.getSetCookie()[0]!.split(';')[0];
     expect(await apiClient(session, extras)('GET', 'session')).toMatchObject({ username: sub });
   }, 60_000);
+});
+
+describe('invite codes and Google', () => {
+  it('are used up by the Google account they make, and not needed with invite-only off', async () => {
+    const { code } = await freshInvite();
+    const first = await googleSignIn(uniqueName('gina'), `?invite=${code}`);
+    expect(first).toMatchObject({ status: 302, location: '/' });
+    const reused = await googleSignIn(uniqueName('gus'), `?invite=${code}`);
+    expect(reused).toMatchObject({ location: '/?google=invite', session: undefined });
+
+    await operator('PUT', 'operator/invite-only', { inviteOnly: false });
+    const open = await googleSignIn(uniqueName('gwen'));
+    expect(open).toMatchObject({ status: 302, location: '/' });
+    expect(open.session).toBeDefined();
+    await operator('PUT', 'operator/invite-only', { inviteOnly: true });
+  });
+});
+
+describe('password checks', () => {
+  // On this server, so the burst cannot make the tests on the main server wait.
+  it('answer 503 with a retry hint when too many are waiting', async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 120 }, (_, i) =>
+        fetch(`${extras}/api/sign-in`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: extras },
+          body: JSON.stringify({ username: `nobody_busy_${i}`, password: 'wrong-password' }),
+        }),
+      ),
+    );
+    const busy = answers.filter((a) => a.status === 503);
+    expect(busy.length).toBeGreaterThan(0);
+    expect(busy[0]!.headers.get('retry-after')).toMatch(/^\d+$/);
+    expect(answers.every((a) => a.status === 400 || a.status === 503)).toBe(true);
+  });
+});
+
+describe('wrong invite codes', () => {
+  it('count against the address, which is then paused', async () => {
+    // Count addresses now (the server reads the setting at most once a second).
+    await sql(`delete from public.service_config where key = 'throttle'`);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const statuses: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      const wrong = await signUp(extras, { username: uniqueName('guess'), invite: `WRNG-${i}` });
+      statuses.push(wrong.status);
+      if (wrong.status === 429) break;
+    }
+    // Twenty failures are free, the 21st starts the pause (earlier wrong codes count too).
+    expect(statuses.at(-1)).toBe(429);
+    expect(statuses.length).toBeLessThanOrEqual(22);
+    expect(statuses.slice(0, -1).every((status) => status === 400)).toBe(true);
+    // A valid code is refused too while the address waits.
+    const { code } = await freshInvite();
+    const paused = await signUp(extras, { username: uniqueName('paused'), invite: code });
+    expect(paused.status).toBe(429);
+    expect(paused.data.retryAfter).toBeGreaterThan(0);
+  });
 });

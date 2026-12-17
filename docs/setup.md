@@ -9,12 +9,15 @@ docker compose up -d
 
 The server is on `http://<host>:8080`. The first account created becomes the Operator.
 
+## Letting friends sign up
+
+On the Operator page, make an invite code and send it to one friend. A code works once and expires after 7 days; it is shown only when you make it, and you can revoke an unused one from the same page. Tick Invite-only there to make every new account (by password or Google) need a code; with it off, anyone who can reach the server can sign up. A server that already has accounts when it is upgraded to this version starts invite-only, so one that was closed to strangers stays closed; untick it if you want sign-up open.
+
 ## Optional settings
 
 Put any of these in a file named `.env` next to `compose.yaml`, one `NAME=value` per line, then run `docker compose up -d` again. `.env.example` in the repo lists them.
 
 - `DOMAIN`: a domain for automatic HTTPS. Point its DNS at this machine and open ports 80 and 443; the server is then on `https://<domain>`.
-- `JOIN_CODE`: new accounts need this code. Tell it to your friends.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: "Sign in with Google". In Google Cloud, create an OAuth client (Web application) with the redirect URI `https://<domain>/api/google/callback`. Needs HTTPS (`DOMAIN`).
 - `VAPID_SUBJECT`: a `mailto:` or `https:` address push services may use to reach you (default `https://<domain>`).
 - `PORT`: the port for plain HTTP (default 8080).

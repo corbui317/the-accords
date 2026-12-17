@@ -10,7 +10,7 @@ import {
   clearedSessionCookieHeaders,
   endSessions,
   googleAccount,
-  JoinCodeError,
+  InviteError,
   removeTwoFactor,
   resetPassword,
   sessionAccount,
@@ -30,6 +30,7 @@ import { startBackground, stopBackground } from './background.ts';
 import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
+import { inviteOnly, makeInvite, revokeInvite, setInviteOnly, unusedInvites } from './invites.ts';
 import { vapidKeys } from './notify.ts';
 import { cookieValues, sameOrigin, setSecurityHeaders } from './security.ts';
 import {
@@ -157,7 +158,7 @@ function redirect(res: ServerResponse, location: string, cookies: string[]): voi
 
 // Google sign-in keeps its state (and, for a Player with two-factor on, who is half signed in) in
 // a short-lived signed cookie.
-type GoogleState = { state?: string; verifier?: string; joinCode?: string; pending?: string };
+type GoogleState = { state?: string; verifier?: string; invite?: string; pending?: string };
 const googleCookie = 'accords_google';
 function googleCookieHeader(value: string, secure: boolean): string {
   return `${googleCookie}=${value}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`;
@@ -178,7 +179,7 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
       throw new AccountError('Google sign-in failed');
     }
     const claims = await googleClaims(code, saved.verifier, googleRedirectUri(req, secure));
-    const account = await googleAccount(claims.sub, claims.email, saved.joinCode);
+    const account = await googleAccount(claims.sub, claims.email, saved.invite);
     if (account.codeNeeded) {
       const pending = seal(secret, { pending: account.id }, 600);
       return redirect(res, '/?google=code', [googleCookieHeader(pending, secure)]);
@@ -187,10 +188,10 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
     redirect(res, '/', [...sessionCookieHeaders(token, secure), clearedGoogleCookie]);
   } catch (e) {
     if (!(e instanceof AccountError)) throw e;
-    if (e instanceof JoinCodeError && (await countAddresses())) {
+    if (e instanceof InviteError && e.guess && (await countAddresses())) {
       addressFailures.fail(addressKey(clientAddress(req)));
     }
-    const reason = e instanceof JoinCodeError ? 'join-code' : 'failed';
+    const reason = e instanceof InviteError ? 'invite' : 'failed';
     redirect(res, `/?google=${reason}`, [clearedGoogleCookie]);
   }
 }
@@ -211,23 +212,23 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     if (wait) throw new ThrottledError(wait);
   }
 
-  // What the sign-in screen offers: a join code field, a Google button.
+  // What the sign-in screen offers: an invite code field, a Google button.
   if (route === 'GET /api/config') {
-    return json(res, 200, { joinCode: Boolean(process.env.JOIN_CODE), google: googleOn });
+    return json(res, 200, { inviteOnly: await inviteOnly(), google: googleOn });
   }
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
-    const { username, password, code, joinCode } = await body(req);
+    const { username, password, code, invite } = await body(req);
     const wait = address === null ? 0 : addressFailures.retryAfter(address);
     if (wait) throw new ThrottledError(wait);
     let account;
     try {
       account =
         route === 'POST /api/sign-up'
-          ? await signUp(username, password, joinCode)
+          ? await signUp(username, password, invite)
           : await signIn(username, password, code, address);
     } catch (e) {
-      // A wrong join code counts against the address (a wrong password is counted in signIn).
-      if (e instanceof JoinCodeError && address !== null) addressFailures.fail(address);
+      // A wrong invite code counts against the address (a wrong password is counted in signIn).
+      if (e instanceof InviteError && e.guess && address !== null) addressFailures.fail(address);
       throw e;
     }
     if (account === 'code needed') return json(res, 200, { codeNeeded: true });
@@ -237,9 +238,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     });
   }
   if (googleOn && route === 'GET /api/google/start') {
-    const joinCode = new URL(req.url ?? '', 'http://x').searchParams.get('joinCode') ?? '';
+    const invite = new URL(req.url ?? '', 'http://x').searchParams.get('invite') ?? '';
     const { url, state, verifier } = googleStart(googleRedirectUri(req, secure));
-    const saved = seal(secret, { state, verifier, joinCode }, 600);
+    const saved = seal(secret, { state, verifier, invite }, 600);
     return redirect(res, url, [googleCookieHeader(saved, secure)]);
   }
   if (googleOn && route === 'GET /api/google/callback') return googleCallback(req, res, secure);
@@ -284,6 +285,23 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
          from public.accounts a join public.profiles p on p.id = a.id order by a.username`,
       );
       return json(res, 200, rows);
+    }
+    if (route === 'GET /api/operator/invites') {
+      return json(res, 200, { inviteOnly: await inviteOnly(), invites: await unusedInvites() });
+    }
+    if (route === 'PUT /api/operator/invite-only') {
+      const { inviteOnly: on } = await body(req);
+      if (typeof on !== 'boolean') throw new AccountError('Send inviteOnly as true or false');
+      await setInviteOnly(on);
+      return json(res, 200, { inviteOnly: on });
+    }
+    // The code is in this answer and nowhere else: only its hash is kept.
+    if (route === 'POST /api/operator/invites') {
+      return json(res, 200, await makeInvite(player.id));
+    }
+    if (route === 'POST /api/operator/invites/revoke') {
+      await revokeInvite((await body(req)).id);
+      return json(res, 200, {});
     }
     if (route === 'POST /api/operator/reset-password') {
       return json(res, 200, { password: await resetPassword((await body(req)).username) });

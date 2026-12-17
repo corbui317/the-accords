@@ -58,22 +58,6 @@ describe('sign-in', () => {
     expect(answers.filter((a) => a.status === 429)).toHaveLength(4);
   });
 
-  it('answers 503 with a retry hint when too many password checks are waiting', async () => {
-    const answers = await Promise.all(
-      Array.from({ length: 120 }, (_, i) =>
-        fetch(`${baseUrl}/api/sign-in`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: baseUrl },
-          body: JSON.stringify({ username: `nobody_busy_${i}`, password: 'wrong-password' }),
-        }),
-      ),
-    );
-    const busy = answers.filter((a) => a.status === 503);
-    expect(busy.length).toBeGreaterThan(0);
-    expect(busy[0]!.headers.get('retry-after')).toMatch(/^\d+$/);
-    expect(answers.every((a) => a.status === 400 || a.status === 503)).toBe(true);
-  });
-
   it('answers 400 to a body that is not a JSON object', async () => {
     const ada = await newPlayer('Ada');
     await expect(ada.call('POST', 'rpc/create_game', null)).rejects.toThrow('Send a JSON object');

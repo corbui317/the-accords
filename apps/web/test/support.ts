@@ -81,12 +81,15 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
 
 // Runs SQL as the database owner and returns the rows of a query. Test values are uuids and
 // literals we made, so interpolating them is fine.
-export async function adminSql<T = Record<string, unknown>>(query: string): Promise<T[]> {
+export async function adminSql<T = Record<string, unknown>>(
+  query: string,
+  database = 'accords',
+): Promise<T[]> {
   const select = /^\s*(select|with)\b/i.test(query);
   const { stdout } = await run(
     'docker',
     [
-      ...['compose', 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', 'accords'],
+      ...['compose', 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', database],
       ...['-v', 'ON_ERROR_STOP=1', '-qAt', '-c'],
       select ? `select coalesce(json_agg(t), '[]') from (${query}) t` : query,
     ],
