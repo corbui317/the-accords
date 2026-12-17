@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import type { Me } from './api';
 
-// What the server has switched on (invite-only sign-up, Google sign-in).
-type Config = { inviteOnly: boolean; google: boolean };
+// What the server has switched on (invite-only sign-up, Google sign-in, passkeys on HTTPS).
+type Config = { inviteOnly: boolean; google: boolean; passkeys: boolean };
 
 // Where a Google sign-in comes back with ?google=…: a code is needed, or it was refused.
 const googleErrors: Record<string, string> = {
@@ -13,7 +14,11 @@ const googleErrors: Record<string, string> = {
 };
 
 export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
-  const [config, setConfig] = useState<Config>({ inviteOnly: false, google: false });
+  const [config, setConfig] = useState<Config>({
+    inviteOnly: false,
+    google: false,
+    passkeys: false,
+  });
   // Read when the screen opens (and taken off the address below), so it applies only once.
   const [googleReturn, setGoogleReturn] = useState(() =>
     new URLSearchParams(window.location.search).get('google'),
@@ -25,6 +30,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   // Set once the server says this Player has two-factor on.
   const [code, setCode] = useState<string | null>(googleReturn === 'code' ? '' : null);
   const [error, setError] = useState(googleErrors[googleReturn ?? ''] ?? '');
+  // Set when the first step was a passkey, so the two-factor code goes to the passkey route.
+  const [viaPasskey, setViaPasskey] = useState(false);
 
   useEffect(() => {
     api<Config>('GET', 'config')
@@ -41,7 +48,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     try {
       const answer = await api<Me | { codeNeeded: true }>(
         'POST',
-        googleReturn === 'code' ? 'google/code' : creating ? 'sign-up' : 'sign-in',
+        viaPasskey
+          ? 'passkeys/code'
+          : googleReturn === 'code'
+            ? 'google/code'
+            : creating
+              ? 'sign-up'
+              : 'sign-in',
         {
           username,
           password,
@@ -51,6 +64,27 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
       );
       if ('codeNeeded' in answer) setCode('');
       else onSignedIn(answer);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function signInWithPasskey() {
+    setError('');
+    try {
+      const optionsJSON = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+        'POST',
+        'passkeys/sign-in-options',
+        {},
+      );
+      const response = await startAuthentication({ optionsJSON });
+      const answer = await api<Me | { codeNeeded: true }>('POST', 'passkeys/sign-in', { response });
+      if ('codeNeeded' in answer) {
+        setViaPasskey(true);
+        setCode('');
+      } else {
+        onSignedIn(answer);
+      }
     } catch (err) {
       setError((err as Error).message);
     }
@@ -83,6 +117,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
             type="button"
             onClick={() => {
               setCode(null);
+              setViaPasskey(false);
               setGoogleReturn(null);
               setError('');
             }}
@@ -140,6 +175,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
             <a href={`/api/google/start${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`}>
               Sign in with Google
             </a>
+          </p>
+        )}
+        {config.passkeys && !creating && browserSupportsWebAuthn() && (
+          <p>
+            <button type="button" onClick={signInWithPasskey}>
+              Sign in with a passkey
+            </button>
           </p>
         )}
         {creating && <p>Your username can't be changed later. Your display name can.</p>}
