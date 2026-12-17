@@ -107,6 +107,7 @@ describe('invite codes', () => {
     expect(await apiClient(undefined, extras)('GET', 'config')).toEqual({
       inviteOnly: false,
       google: true,
+      passkeys: false,
     });
     // The first account on a server is its Operator.
     const first = await signUp(extras, { username: uniqueName('olly') });
@@ -133,6 +134,7 @@ describe('invite codes', () => {
     expect(await apiClient(undefined, extras)('GET', 'config')).toEqual({
       inviteOnly: true,
       google: true,
+      passkeys: false,
     });
     expect((await signUp(extras, { username: uniqueName('none') })).data.error).toBe(
       'Enter an invite code from the Operator',
@@ -305,19 +307,26 @@ describe('invite codes and Google', () => {
 describe('password checks', () => {
   // On this server, so the burst cannot make the tests on the main server wait.
   it('answer 503 with a retry hint when too many are waiting', async () => {
-    const answers = await Promise.all(
-      Array.from({ length: 120 }, (_, i) =>
-        fetch(`${extras}/api/sign-in`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: extras },
-          body: JSON.stringify({ username: `nobody_busy_${i}`, password: 'wrong-password' }),
-        }),
-      ),
-    );
-    const busy = answers.filter((a) => a.status === 503);
-    expect(busy.length).toBeGreaterThan(0);
-    expect(busy[0]!.headers.get('retry-after')).toMatch(/^\d+$/);
-    expect(answers.every((a) => a.status === 400 || a.status === 503)).toBe(true);
+    // Two checks run at once and 32 wait; send bursts until the queue overflows.
+    let busy: Response | undefined;
+    for (let wave = 0; wave < 5 && !busy; wave++) {
+      const answers = await Promise.all(
+        Array.from({ length: 200 }, (_, i) =>
+          fetch(`${extras}/api/sign-in`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', origin: extras },
+            body: JSON.stringify({
+              username: `nobody_busy_${wave}_${i}`,
+              password: 'wrong-password',
+            }),
+          }),
+        ),
+      );
+      expect(answers.every((a) => a.status === 400 || a.status === 503)).toBe(true);
+      busy = answers.find((a) => a.status === 503);
+    }
+    expect(busy?.headers.get('retry-after')).toMatch(/^\d+$/);
+    expect(await busy?.json()).toMatchObject({ retryAfter: expect.any(Number) });
   });
 });
 

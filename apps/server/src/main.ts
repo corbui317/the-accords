@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   AccountError,
   addTwoFactor,
+  checkPasswordOf,
   choosePassword,
   clearedSessionCookieHeaders,
   endSessions,
@@ -32,6 +33,17 @@ import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { inviteOnly, makeInvite, revokeInvite, setInviteOnly, unusedInvites } from './invites.ts';
 import { vapidKeys } from './notify.ts';
+import {
+  addPasskey,
+  listPasskeys,
+  proofOptions,
+  proveWithPasskey,
+  registrationOptions,
+  relyingParty,
+  removePasskey,
+  signInOptions,
+  signInWithPasskey,
+} from './passkeys.ts';
 import { cookieValues, sameOrigin, setSecurityHeaders } from './security.ts';
 import {
   addressFailures,
@@ -74,6 +86,7 @@ type Me = {
   twoFactor: boolean;
   operator: boolean;
   mustChangePassword: boolean;
+  hasPassword: boolean;
 };
 
 // A Player's account. Given a session's version, only if no password reset has ended the session.
@@ -81,7 +94,7 @@ async function me(accountId: string, sessionVersion?: number): Promise<Me | null
   const { rows } = await pool.query<Me>(
     `select a.id, a.username, p.display_name as "displayName",
        a.totp_secret is not null as "twoFactor", a.is_operator as "operator",
-       a.must_change_password as "mustChangePassword"
+       a.must_change_password as "mustChangePassword", a.password_hash is not null as "hasPassword"
      from public.accounts a join public.profiles p on p.id = a.id
      where a.id = $1 and ($2::integer is null or a.session_version = $2)`,
     [accountId, sessionVersion ?? null],
@@ -101,7 +114,7 @@ function sessionTokenOf(req: IncomingMessage): string | undefined {
   return named[0]![0] ?? named[1]![0];
 }
 
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(req: IncomingMessage, limit = 10_000): Promise<Record<string, unknown>> {
   if (!req.headers['content-type']?.startsWith('application/json')) {
     throw new AccountError('Send JSON');
   }
@@ -109,7 +122,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > 10_000) throw new AccountError('Too large');
+    if (size > limit) throw new AccountError('Too large');
     chunks.push(chunk);
   }
   let data: unknown;
@@ -144,7 +157,18 @@ const passwordRoutes = new Set([
   'POST /api/sign-up',
   'POST /api/password',
   'POST /api/operator/reset-password',
+  'POST /api/passkeys/register-options',
+  'POST /api/passkeys/remove',
 ]);
+
+// A passkey sign-in for a Player with two-factor on keeps who is half signed in in a short-lived
+// signed cookie, until the code comes.
+const passkeyCookie = 'accords_passkey';
+const passkeyBody = 50_000;
+function passkeyCookieHeader(value: string): string {
+  return `${passkeyCookie}=${value}; Path=/api/passkeys; HttpOnly; SameSite=Lax; Max-Age=600; Secure`;
+}
+const clearedPasskeyCookie = `${passkeyCookie}=; Path=/api/passkeys; HttpOnly; SameSite=Lax; Max-Age=0; Secure`;
 
 function json(res: ServerResponse, status: number, data: unknown, headers = {}): void {
   res.writeHead(status, { 'content-type': 'application/json', ...headers });
@@ -196,6 +220,23 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
   }
 }
 
+// The proof a Player gives before a passkey is added or removed: their password, or an assertion
+// from one of their passkeys made for this action.
+async function proveChange(
+  rp: NonNullable<ReturnType<typeof relyingParty>>,
+  accountId: string,
+  action: 'add' | 'remove',
+  given: Record<string, unknown>,
+  address: string | null,
+): Promise<void> {
+  if (given.assertion !== undefined) {
+    return proveWithPasskey(rp, accountId, action, given.assertion);
+  }
+  if (given.password === undefined)
+    throw new AccountError('Confirm with your password or a passkey');
+  await checkPasswordOf(accountId, given.password, address);
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
   const route = `${req.method} ${path}`;
   const secure = req.headers['x-forwarded-proto'] === 'https';
@@ -214,7 +255,12 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
 
   // What the sign-in screen offers: an invite code field, a Google button.
   if (route === 'GET /api/config') {
-    return json(res, 200, { inviteOnly: await inviteOnly(), google: googleOn });
+    return json(res, 200, {
+      inviteOnly: await inviteOnly(),
+      google: googleOn,
+      // Passkeys are offered only over HTTPS, on a domain name.
+      passkeys: relyingParty(req) !== null,
+    });
   }
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
     const { username, password, code, invite } = await body(req);
@@ -254,6 +300,39 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
         clearedGoogleCookie,
       ],
     });
+  }
+  // Sign in with a passkey (HTTPS only). Not throttled: an assertion cannot be guessed.
+  if (path.startsWith('/api/passkeys/') && !path.startsWith('/api/passkeys/register')) {
+    const rp = relyingParty(req);
+    if (!rp) return json(res, 404, { error: 'Passkeys need an HTTPS address' });
+    if (route === 'POST /api/passkeys/sign-in-options') {
+      return json(res, 200, await signInOptions(rp));
+    }
+    if (route === 'POST /api/passkeys/sign-in') {
+      const account = await signInWithPasskey(rp, (await body(req, passkeyBody)).response);
+      if (account.codeNeeded) {
+        // Two-factor still applies: remember who passed, for the code (like Google sign-in).
+        const pending = seal(secret, { pending: account.id }, 600);
+        return json(res, 200, { codeNeeded: true }, { 'set-cookie': passkeyCookieHeader(pending) });
+      }
+      return json(res, 200, await me(account.id), {
+        'set-cookie': [
+          ...sessionCookieHeaders(sessionToken(secret, account), secure),
+          clearedPasskeyCookie,
+        ],
+      });
+    }
+    if (route === 'POST /api/passkeys/code') {
+      const pending = unseal<{ pending?: string }>(secret, cookie(req, passkeyCookie))?.pending;
+      if (!pending) throw new AccountError('Start again: sign in with a passkey');
+      const account = await signInWithCode(pending, (await body(req)).code);
+      return json(res, 200, await me(account.id), {
+        'set-cookie': [
+          ...sessionCookieHeaders(sessionToken(secret, account), secure),
+          clearedPasskeyCookie,
+        ],
+      });
+    }
   }
   // Ends the session on the server too, by bumping the account's session version (which signs the
   // Player out on every device).
@@ -332,6 +411,33 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   if (route === 'DELETE /api/two-factor') {
     await removeTwoFactor(player.id, (await body(req)).code);
     return json(res, 200, { ...player, twoFactor: false });
+  }
+
+  // Passkeys: adding or removing one needs the current password, or a passkey assertion made for
+  // that request (POST /api/passkeys/proof-options first), so a session alone cannot add its own.
+  if (path.startsWith('/api/passkeys')) {
+    const rp = relyingParty(req);
+    if (!rp) return json(res, 404, { error: 'Passkeys need an HTTPS address' });
+    if (route === 'GET /api/passkeys') return json(res, 200, await listPasskeys(player.id));
+    if (route === 'POST /api/passkeys/proof-options') {
+      return json(res, 200, await proofOptions(rp, player.id, (await body(req)).action));
+    }
+    if (route === 'POST /api/passkeys/register-options') {
+      await proveChange(rp, player.id, 'add', await body(req, passkeyBody), address);
+      return json(res, 200, await registrationOptions(rp, player));
+    }
+    if (route === 'POST /api/passkeys/register') {
+      return json(
+        res,
+        200,
+        await addPasskey(rp, player.id, (await body(req, passkeyBody)).response),
+      );
+    }
+    if (route === 'POST /api/passkeys/remove') {
+      const given = await body(req, passkeyBody);
+      await proveChange(rp, player.id, 'remove', given, address);
+      return json(res, 200, await removePasskey(player.id, given.id));
+    }
   }
 
   const [, kind, name] = path.split('/').slice(1);

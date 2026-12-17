@@ -25,7 +25,7 @@ Put any of these in a file named `.env` next to `compose.yaml`, one `NAME=value`
 - `TRUST_CLOUDFLARE`: set to `true` behind a Cloudflare Tunnel (below).
 - `ACCORDS_VERSION`: the version to run (below).
 
-Push notifications and installing the app on a phone need HTTPS, so set `DOMAIN` (or use a Cloudflare Tunnel) for those.
+Push notifications, installing the app on a phone and passkeys need HTTPS, so set `DOMAIN` (or use a Cloudflare Tunnel) for those. Once the server is on HTTPS, Players can add passkeys under Security and sign in with them instead of a password.
 
 ## Running behind a Cloudflare Tunnel
 

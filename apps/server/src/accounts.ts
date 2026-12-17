@@ -175,6 +175,57 @@ export async function signInWithCode(accountId: string, code: unknown): Promise<
   return { id: accountId, username: row.username, sessionVersion: row.session_version };
 }
 
+// Runs a password check that counts against the key (an account) and the address from the moment
+// it starts, so checks sent side by side are all counted before any is answered. A wrong password
+// stays counted; a right one (or a busy server) is taken back, and a right one clears the account.
+async function countedPasswordCheck(
+  key: string,
+  address: string | null,
+  check: () => Promise<boolean>,
+): Promise<boolean> {
+  const wait = Math.max(
+    accountFailures.retryAfter(key),
+    address === null ? 0 : addressFailures.retryAfter(address),
+  );
+  if (wait) throw new ThrottledError(wait);
+  const counted = [
+    accountFailures.attempt(key),
+    ...(address === null ? [] : [addressFailures.attempt(address)]),
+  ];
+  let right: boolean;
+  try {
+    right = await check();
+  } catch (e) {
+    // A busy server is not a wrong password.
+    for (const attempt of counted) attempt.undo();
+    throw e;
+  }
+  if (right) {
+    for (const attempt of counted) attempt.undo();
+    accountFailures.clear(key);
+  }
+  return right;
+}
+
+// A Player's current password, asked for before something that would give a way in (adding or
+// removing a passkey). Counted like a sign-in, so a stolen session cannot guess it.
+export async function checkPasswordOf(
+  accountId: string,
+  password: unknown,
+  address: string | null,
+): Promise<void> {
+  const { rows } = await pool.query<{ password_hash: string | null }>(
+    'select password_hash from public.accounts where id = $1',
+    [accountId],
+  );
+  const hash = rows[0]?.password_hash;
+  if (!hash) throw new AccountError('This account has no password. Use a passkey');
+  const right = await countedPasswordCheck(`account:${accountId}`, address, async () =>
+    typeof password === 'string' ? passwordMatches(password, hash) : false,
+  );
+  if (!right) throw new GuessError('Wrong password');
+}
+
 // A Player with two-factor on must also send the code from their authenticator app; without one
 // they are told a code is needed (and get no session). `address` is the throttle key of the
 // caller's address, or null when addresses are not counted.
@@ -202,32 +253,15 @@ export async function signIn(
   );
   const row = rows[0];
   const key = row ? `account:${row.id}` : `name:${name}`;
-  const wait = Math.max(
-    accountFailures.retryAfter(key),
-    address === null ? 0 : addressFailures.retryAfter(address),
-  );
-  if (wait) throw new ThrottledError(wait);
-  const counted = [
-    accountFailures.attempt(key),
-    ...(address === null ? [] : [addressFailures.attempt(address)]),
-  ];
-  let right = false;
-  try {
-    if (typeof password === 'string') {
-      const matches = await passwordMatches(
-        password,
-        row ? row.password_hash : await unknownAccountHash(),
-      );
-      right = Boolean(row) && matches;
-    }
-  } catch (e) {
-    // A busy server is not a wrong password.
-    for (const attempt of counted) attempt.undo();
-    throw e;
-  }
+  const right = await countedPasswordCheck(key, address, async () => {
+    if (typeof password !== 'string') return false;
+    const matches = await passwordMatches(
+      password,
+      row ? row.password_hash : await unknownAccountHash(),
+    );
+    return Boolean(row) && matches;
+  });
   if (!right || !row) throw new GuessError('Wrong username or password');
-  for (const attempt of counted) attempt.undo();
-  accountFailures.clear(key);
   if (row.totp_secret) {
     if (code === undefined || code === '') return 'code needed';
     await useCode(row.id, row.totp_secret, code);
