@@ -28,6 +28,8 @@ export function apiClient(cookie?: string, base = baseUrl): Api {
     const res = await fetch(`${base}/api/${path}`, {
       method,
       headers: {
+        // What a browser sends from a page of this server: non-GET requests need it.
+        origin: base,
         ...(cookie ? { cookie } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
@@ -45,7 +47,7 @@ export function apiClient(cookie?: string, base = baseUrl): Api {
 export async function signIn(body: { username: string; password: string; code?: string }) {
   const res = await fetch(`${baseUrl}/api/sign-in`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: baseUrl },
     body: JSON.stringify(body),
   });
   const cookie = res.headers.get('set-cookie')?.split(';')[0];
@@ -61,7 +63,7 @@ export async function newPlayer(displayName: string): Promise<TestPlayer> {
   const username = `${displayName.toLowerCase().slice(0, 8)}_${randomBytes(5).toString('hex')}`;
   const res = await fetch(`${baseUrl}/api/sign-up`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: baseUrl },
     body: JSON.stringify({ username, password }),
   });
   if (!res.ok) throw new Error(`Sign-up failed: ${await res.text()}`);

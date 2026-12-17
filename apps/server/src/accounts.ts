@@ -362,7 +362,12 @@ export async function choosePassword(accountId: string, password: unknown): Prom
 
 // The session cookie: the account id, its session version and when it was issued, signed with the
 // server's secret. A password reset bumps the version, which ends every earlier session.
+// On HTTPS the cookie is `__Host-accords_session`, which the browser accepts only from this exact
+// host (Secure, Path=/, no Domain), so another site on the same parent domain cannot plant one.
+// Over plain HTTP, which cannot hold a __Host- cookie, it stays `accords_session`. Both names are
+// read, so nobody is signed out when the name changes.
 export const sessionCookie = 'accords_session';
+export const hostSessionCookie = '__Host-accords_session';
 const sessionDays = 365;
 
 export function sessionToken(secret: string, account: Account): string {
@@ -389,12 +394,28 @@ export function sessionAccount(
   return Date.now() - iat < sessionDays * 86_400_000 ? { id: sub, version: v ?? 0 } : null;
 }
 
-export function sessionCookieHeader(token: string, secure: boolean): string {
-  return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionDays * 86_400}${secure ? '; Secure' : ''}`;
+// The Set-Cookie headers that sign a Player in. On HTTPS they also clear the old name.
+export function sessionCookieHeaders(token: string, secure: boolean): string[] {
+  const maxAge = sessionDays * 86_400;
+  if (!secure) {
+    return [`${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`];
+  }
+  return [
+    `${hostSessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}; Secure`,
+    clearedOldSessionCookie,
+  ];
 }
 
-export function clearedSessionCookieHeader(): string {
-  return `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+const clearedOldSessionCookie = `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+
+// The Set-Cookie headers that sign a Player out: both names on HTTPS.
+export function clearedSessionCookieHeaders(secure: boolean): string[] {
+  return secure
+    ? [
+        `${hostSessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+        clearedOldSessionCookie,
+      ]
+    : [clearedOldSessionCookie];
 }
 
 // A short-lived signed value for a cookie (the Google sign-in's state), or null if tampered or old.

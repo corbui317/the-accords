@@ -63,7 +63,7 @@ describe('sign-in', () => {
       Array.from({ length: 120 }, (_, i) =>
         fetch(`${baseUrl}/api/sign-in`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', origin: baseUrl },
           body: JSON.stringify({ username: `nobody_busy_${i}`, password: 'wrong-password' }),
         }),
       ),
