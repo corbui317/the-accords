@@ -1,15 +1,14 @@
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { pool, transaction } from './db.ts';
 import { accountFailures, addressFailures, passwordChecks, ThrottledError } from './throttle.ts';
+import { AccountError, GuessError, InviteError } from './errors.ts';
+import { checkInvite, inviteOnly, normalInvite, useInvite } from './invites.ts';
 import { codeStep, isTotpSecret } from './totp.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export class AccountError extends Error {}
-// A wrong password or join code: these count towards the sign-in throttle (see throttle.ts).
-export class GuessError extends AccountError {}
-export class JoinCodeError extends GuessError {}
+export { AccountError, GuessError, InviteError } from './errors.ts';
 
 export type Account = { id: string; username: string; sessionVersion: number };
 
@@ -49,28 +48,28 @@ function unknownAccountHash(): Promise<string> {
   return dummyHash;
 }
 
-// With JOIN_CODE set, a new account (by password or Google) needs it.
-function checkJoinCode(joinCode: unknown): void {
-  const expected = process.env.JOIN_CODE;
-  if (!expected) return;
-  if (!joinCode) throw new JoinCodeError('Enter the join code from the Operator');
-  const digest = (s: string) => createHash('sha256').update(s.trim()).digest();
-  if (!timingSafeEqual(digest(String(joinCode)), digest(expected))) {
-    throw new JoinCodeError('Wrong join code');
-  }
-}
-
+// With invite-only on, a new account (by password or Google) needs an invite code that works. The
+// code is only used up when the account is made (createAccount), so a sign-up that fails for any
+// other reason (a taken username) leaves it for the next try.
 export async function signUp(
   username: unknown,
   password: unknown,
-  joinCode?: unknown,
+  invite?: unknown,
 ): Promise<Account> {
   const name = normalUsername(username);
   if (typeof password !== 'string' || password.length < 8) {
     throw new AccountError('A password is at least 8 characters');
   }
-  checkJoinCode(joinCode);
-  return createAccount(name, await hashPassword(password), null);
+  const code = await requireInvite(invite);
+  return createAccount(name, await hashPassword(password), null, code);
+}
+
+// The normalised invite code to use up with the new account, or null when invites are not needed.
+async function requireInvite(invite: unknown): Promise<string | null> {
+  if (!(await inviteOnly())) return null;
+  const code = normalInvite(invite);
+  await checkInvite(code);
+  return code;
 }
 
 // Every new account comes through here, so the first one on a server becomes the Operator.
@@ -78,6 +77,7 @@ async function createAccount(
   name: string,
   hash: string | null,
   googleSub: string | null,
+  invite: string | null,
 ): Promise<Account> {
   const client = await pool.connect();
   try {
@@ -92,6 +92,9 @@ async function createAccount(
          returning id`,
         [name, hash, googleSub],
       );
+      // In the same transaction, so the code is used up exactly when the account exists, and
+      // two sign-ups racing for one code cannot both get an account.
+      if (invite !== null) await useInvite(client, invite, rows[0]!.id);
       return { id: rows[0]!.id, username: name, sessionVersion: 0 };
     });
   } catch (e) {
@@ -108,11 +111,11 @@ async function createAccount(
 export async function googleAccount(
   sub: string,
   email: unknown,
-  joinCode: unknown,
+  invite: unknown,
 ): Promise<Account & { codeNeeded: boolean }> {
   const existing = await googleLinked(sub);
   if (existing) return existing;
-  checkJoinCode(joinCode);
+  const code = await requireInvite(invite);
   const base = (
     String(email ?? '')
       .split('@')[0]!
@@ -124,9 +127,9 @@ export async function googleAccount(
   for (let i = 0; i < 5; i++) {
     const name = i === 0 ? base : `${base}_${randomBytes(2).toString('hex')}`;
     try {
-      return { ...(await createAccount(name, null, sub)), codeNeeded: false };
+      return { ...(await createAccount(name, null, sub, code)), codeNeeded: false };
     } catch (e) {
-      if (!(e instanceof AccountError)) throw e;
+      if (!(e instanceof AccountError) || e instanceof InviteError) throw e;
       // Two callbacks for one Google account racing: the other one made it.
       const made = await googleLinked(sub);
       if (made) return made;

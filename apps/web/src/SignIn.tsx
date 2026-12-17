@@ -3,25 +3,25 @@ import type { FormEvent } from 'react';
 import { api } from './api';
 import type { Me } from './api';
 
-// What the server has switched on (JOIN_CODE, Google sign-in).
-type Config = { joinCode: boolean; google: boolean };
+// What the server has switched on (invite-only sign-up, Google sign-in).
+type Config = { inviteOnly: boolean; google: boolean };
 
 // Where a Google sign-in comes back with ?google=…: a code is needed, or it was refused.
 const googleErrors: Record<string, string> = {
-  'join-code': 'New accounts need the join code from the Operator. Enter it, then sign in again.',
+  invite: 'New accounts need an invite code from the Operator. Enter it, then sign in again.',
   failed: 'Google sign-in did not work. Try again.',
 };
 
 export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
-  const [config, setConfig] = useState<Config>({ joinCode: false, google: false });
+  const [config, setConfig] = useState<Config>({ inviteOnly: false, google: false });
   // Read when the screen opens (and taken off the address below), so it applies only once.
   const [googleReturn, setGoogleReturn] = useState(() =>
     new URLSearchParams(window.location.search).get('google'),
   );
-  const [creating, setCreating] = useState(googleReturn === 'join-code');
+  const [creating, setCreating] = useState(googleReturn === 'invite');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [invite, setInvite] = useState('');
   // Set once the server says this Player has two-factor on.
   const [code, setCode] = useState<string | null>(googleReturn === 'code' ? '' : null);
   const [error, setError] = useState(googleErrors[googleReturn ?? ''] ?? '');
@@ -45,7 +45,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         {
           username,
           password,
-          ...(creating && config.joinCode ? { joinCode } : {}),
+          ...(creating && config.inviteOnly ? { invite } : {}),
           ...(code === null ? {} : { code }),
         },
       );
@@ -121,19 +121,23 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
-          {creating && config.joinCode && (
+          {creating && config.inviteOnly && (
             <label>
-              Join code
-              <input required value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
+              Invite code
+              <input
+                required
+                autoCapitalize="characters"
+                autoComplete="off"
+                value={invite}
+                onChange={(e) => setInvite(e.target.value)}
+              />
             </label>
           )}
           <button type="submit">{creating ? 'Create account' : 'Sign in'}</button>
         </form>
         {config.google && (
           <p>
-            <a
-              href={`/api/google/start${joinCode ? `?joinCode=${encodeURIComponent(joinCode)}` : ''}`}
-            >
+            <a href={`/api/google/start${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`}>
               Sign in with Google
             </a>
           </p>
