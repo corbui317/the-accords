@@ -39,6 +39,10 @@ Only set `TRUST_CLOUDFLARE` when every request comes through the tunnel, because
 
 By default `docker compose pull` fetches the newest release. To stay on one, put `ACCORDS_VERSION=v0.1.0` in `.env` and run `docker compose pull && docker compose up -d`. Change it to upgrade. `ACCORDS_VERSION=edge` runs the latest merge to main, which may be unfinished.
 
+## Security
+
+What the server protects against, what it leaves to you (HTTPS, backups, the machine) and how to report a problem privately are in [SECURITY.md](../SECURITY.md).
+
 ## Operator commands
 
 The Operator page in the app lists the Players and can reset a password. The same from the command line:
