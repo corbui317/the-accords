@@ -1,12 +1,13 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { pool, transaction } from './db.ts';
+import { accountFailures, addressFailures, passwordChecks, ThrottledError } from './throttle.ts';
 import { codeStep, isTotpSecret } from './totp.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
 export class AccountError extends Error {}
-// A wrong password or join code: these count towards the sign-in throttle (see main.ts).
+// A wrong password or join code: these count towards the sign-in throttle (see throttle.ts).
 export class GuessError extends AccountError {}
 export class JoinCodeError extends GuessError {}
 
@@ -25,7 +26,7 @@ function normalUsername(username: unknown): string {
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const hash = await scryptAsync(password, salt, 64);
+  const hash = await passwordChecks.run(() => scryptAsync(password, salt, 64));
   return `scrypt:${salt.toString('base64')}:${hash.toString('base64')}`;
 }
 
@@ -33,8 +34,19 @@ export async function passwordMatches(password: string, stored: string | null): 
   const [, salt, hash] = (stored ?? '').split(':');
   if (!salt || !hash) return false;
   const expected = Buffer.from(hash, 'base64');
-  const actual = await scryptAsync(password, Buffer.from(salt, 'base64'), expected.length);
+  const actual = await passwordChecks.run(() =>
+    scryptAsync(password, Buffer.from(salt, 'base64'), expected.length),
+  );
   return timingSafeEqual(actual, expected);
+}
+
+// A well-formed hash of a password nobody knows. A sign-in for a name with no account checks
+// against it, so the answer takes as long either way and does not say which names exist.
+let dummyHash: Promise<string> | undefined;
+function unknownAccountHash(): Promise<string> {
+  dummyHash ??= hashPassword(randomBytes(18).toString('base64'));
+  dummyHash.catch(() => (dummyHash = undefined));
+  return dummyHash;
 }
 
 // With JOIN_CODE set, a new account (by password or Google) needs it.
@@ -161,11 +173,17 @@ export async function signInWithCode(accountId: string, code: unknown): Promise<
 }
 
 // A Player with two-factor on must also send the code from their authenticator app; without one
-// they are told a code is needed (and get no session).
+// they are told a code is needed (and get no session). `address` is the throttle key of the
+// caller's address, or null when addresses are not counted.
+//
+// Wrong passwords pause the account (keyed by its id, or by the name as typed when no account has
+// it) and the address. A check counts when it starts and is taken back when the password is right,
+// so ten sent side by side get no more checks than ten sent one by one.
 export async function signIn(
   username: unknown,
   password: unknown,
   code: unknown,
+  address: string | null = null,
 ): Promise<Account | 'code needed'> {
   const name = String(username ?? '')
     .trim()
@@ -180,13 +198,33 @@ export async function signIn(
     [name],
   );
   const row = rows[0];
-  if (
-    !row ||
-    typeof password !== 'string' ||
-    !(await passwordMatches(password, row.password_hash))
-  ) {
-    throw new GuessError('Wrong username or password');
+  const key = row ? `account:${row.id}` : `name:${name}`;
+  const wait = Math.max(
+    accountFailures.retryAfter(key),
+    address === null ? 0 : addressFailures.retryAfter(address),
+  );
+  if (wait) throw new ThrottledError(wait);
+  const counted = [
+    accountFailures.attempt(key),
+    ...(address === null ? [] : [addressFailures.attempt(address)]),
+  ];
+  let right = false;
+  try {
+    if (typeof password === 'string') {
+      const matches = await passwordMatches(
+        password,
+        row ? row.password_hash : await unknownAccountHash(),
+      );
+      right = Boolean(row) && matches;
+    }
+  } catch (e) {
+    // A busy server is not a wrong password.
+    for (const attempt of counted) attempt.undo();
+    throw e;
   }
+  if (!right || !row) throw new GuessError('Wrong username or password');
+  for (const attempt of counted) attempt.undo();
+  accountFailures.clear(key);
   if (row.totp_secret) {
     if (code === undefined || code === '') return 'code needed';
     await useCode(row.id, row.totp_secret, code);
