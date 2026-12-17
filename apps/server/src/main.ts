@@ -10,7 +10,6 @@ import {
   clearedSessionCookieHeader,
   endSessions,
   googleAccount,
-  GuessError,
   JoinCodeError,
   removeTwoFactor,
   resetPassword,
@@ -25,13 +24,19 @@ import {
   unseal,
 } from './accounts.ts';
 import pg from 'pg';
-import { clientAddress } from './address.ts';
+import { addressKey, clientAddress } from './address.ts';
 import { startBackground, stopBackground } from './background.ts';
 import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts';
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { vapidKeys } from './notify.ts';
-import { Throttle } from './throttle.ts';
+import {
+  addressFailures,
+  BusyError,
+  passwordBudget,
+  ThrottledError,
+  waitText,
+} from './throttle.ts';
 import { newTotpSecret, totpUri } from './totp.ts';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -112,10 +117,27 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   return data as Record<string, unknown>;
 }
 
-// Wrong passwords and join codes: five per username and fifty per address in 15 minutes, then
-// those are refused until the 15 minutes are up.
-const byUsername = new Throttle(5, 15 * 60_000);
-const byAddress = new Throttle(50, 15 * 60_000);
+// The throttle counts addresses, unless the tests have turned that off (service_config.throttle =
+// 'off', set by the tests and never by an Operator): they sign up many Players from one address.
+// Accounts are always counted. Read at most once a second.
+let addressesCounted = { at: 0, on: true };
+async function countAddresses(): Promise<boolean> {
+  if (Date.now() - addressesCounted.at > 1000) {
+    const off = await pool.query(
+      `select 1 from public.service_config where key = 'throttle' and value = 'off'`,
+    );
+    addressesCounted = { at: Date.now(), on: !off.rowCount };
+  }
+  return addressesCounted.on;
+}
+
+// The routes that take a password: each spends the address's budget of 60 a minute.
+const passwordRoutes = new Set([
+  'POST /api/sign-in',
+  'POST /api/sign-up',
+  'POST /api/password',
+  'POST /api/operator/reset-password',
+]);
 
 function json(res: ServerResponse, status: number, data: unknown, headers = {}): void {
   res.writeHead(status, { 'content-type': 'application/json', ...headers });
@@ -159,6 +181,9 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
     redirect(res, '/', [sessionCookieHeader(token, secure), clearedGoogleCookie]);
   } catch (e) {
     if (!(e instanceof AccountError)) throw e;
+    if (e instanceof JoinCodeError && (await countAddresses())) {
+      addressFailures.fail(addressKey(clientAddress(req)));
+    }
     const reason = e instanceof JoinCodeError ? 'join-code' : 'failed';
     redirect(res, `/?google=${reason}`, [clearedGoogleCookie]);
   }
@@ -168,33 +193,32 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   const route = `${req.method} ${path}`;
   const secure = req.headers['x-forwarded-proto'] === 'https';
 
+  // The address as the throttle counts it, or null when the tests turned that off.
+  const address = (await countAddresses()) ? addressKey(clientAddress(req)) : null;
+  if (address !== null && passwordRoutes.has(route)) {
+    const wait = passwordBudget.take(address);
+    if (wait) throw new ThrottledError(wait);
+  }
+
   // What the sign-in screen offers: a join code field, a Google button.
   if (route === 'GET /api/config') {
     return json(res, 200, { joinCode: Boolean(process.env.JOIN_CODE), google: googleOn });
   }
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
     const { username, password, code, joinCode } = await body(req);
-    const name = String(username ?? '')
-      .trim()
-      .toLowerCase();
-    const address = clientAddress(req);
-    if (byUsername.blocked(name) || byAddress.blocked(address)) {
-      return json(res, 429, { error: 'Too many failed attempts. Try again in 15 minutes' });
-    }
+    const wait = address === null ? 0 : addressFailures.retryAfter(address);
+    if (wait) throw new ThrottledError(wait);
     let account;
     try {
       account =
         route === 'POST /api/sign-up'
           ? await signUp(username, password, joinCode)
-          : await signIn(username, password, code);
+          : await signIn(username, password, code, address);
     } catch (e) {
-      if (e instanceof GuessError) {
-        byUsername.failed(name);
-        byAddress.failed(address);
-      }
+      // A wrong join code counts against the address (a wrong password is counted in signIn).
+      if (e instanceof JoinCodeError && address !== null) addressFailures.fail(address);
       throw e;
     }
-    byUsername.succeeded(name);
     if (account === 'code needed') return json(res, 200, { codeNeeded: true });
     const token = sessionToken(secret, account);
     return json(res, 200, await me(account.id), {
@@ -315,6 +339,20 @@ const server = createServer(async (req, res) => {
     if (path.startsWith('/api/')) await api(req, res, path);
     else await web(res, path);
   } catch (e) {
+    if (e instanceof ThrottledError) {
+      return json(
+        res,
+        429,
+        {
+          error: `Too many failed attempts. Try again in ${waitText(e.seconds)}`,
+          retryAfter: e.seconds,
+        },
+        { 'retry-after': String(e.seconds) },
+      );
+    }
+    if (e instanceof BusyError) {
+      return json(res, 503, { error: e.message, retryAfter: 3 }, { 'retry-after': '3' });
+    }
     if (e instanceof AccountError) return json(res, 400, { error: e.message });
     if (e instanceof GameError) return json(res, e.status, { ...e.extra, error: e.message });
     // The game functions' own refusals ("Only the Host can …") and row-level security.
