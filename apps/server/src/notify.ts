@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { pool, serverSecret } from './db.ts';
 import { catalogue } from '@accords/maps/data';
 import { pendingNations, type GameState } from '@accords/engine';
+import { mapLimit } from './throttle.ts';
 import { sendWebPush, vapidPublicKey } from './webpush.ts';
 import type { Vapid } from './webpush.ts';
 
@@ -81,7 +82,8 @@ async function deliver(
   );
   let ok = subs.length === 0;
   let sent = 0;
-  for (const sub of subs) {
+  // At most six pushes at a time, so one notification cannot hold many connections open.
+  await mapLimit(subs, 6, async (sub) => {
     let status: 'sent' | 'gone' | 'failed' | 'fake' = 'fake';
     if (keys) {
       try {
@@ -100,7 +102,7 @@ async function deliver(
        values ($1, $2, $3, $4, $5, $6)`,
       [userId, phaseId, kind, sub.endpoint, JSON.stringify(payload), status],
     );
-  }
+  });
   return { ok, sent };
 }
 

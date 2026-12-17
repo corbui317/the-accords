@@ -1,5 +1,6 @@
 // Web Push without npm packages: the VAPID signature (RFC 8292) and the encrypted payload
 // (RFC 8291, aes128gcm) with Web Crypto only. Tested in apps/server/test/webpush.test.ts.
+import { endpointProblem, guardedFetch } from './netguard.ts';
 
 export type PushSubscription = { endpoint: string; p256dh: string; auth: string };
 export type Vapid = { subject: string; publicKey: string; privateKey: string };
@@ -180,15 +181,24 @@ export async function vapidAuthorization(endpoint: string, vapid: Vapid, nowSeco
 
 export type SendResult = { status: 'sent' | 'gone' | 'failed'; code: number };
 
-// Sends one notification. 'gone' (404/410) means the Player's browser dropped the subscription.
+// How long a push service gets to answer before the send is abandoned.
+export const sendTimeoutMs = 10_000;
+
+// Sends one notification. 'gone' (404/410) means the Player's browser dropped the subscription; an
+// endpoint that is not a public https address is 'gone' too (it is dropped, never contacted). A
+// send that takes longer than the timeout is 'failed'.
 export async function sendWebPush(
   sub: PushSubscription,
   message: object,
   vapid: Vapid,
-  options: { ttlSeconds?: number; fetch?: typeof fetch } = {},
+  options: { ttlSeconds?: number; fetch?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<SendResult> {
+  // A literal IP is judged here, as it may have been saved before this check existed; a name is
+  // judged inside the connection's DNS lookup (guardedFetch).
+  if (endpointProblem(sub.endpoint)) return { status: 'gone', code: 0 };
+  const timeoutMs = options.timeoutMs ?? sendTimeoutMs;
   const body = await encryptPayload(sub, enc.encode(JSON.stringify(message)));
-  const res = await (options.fetch ?? fetch)(sub.endpoint, {
+  const init = {
     method: 'POST',
     headers: {
       Authorization: await vapidAuthorization(sub.endpoint, vapid, Math.floor(Date.now() / 1000)),
@@ -198,8 +208,30 @@ export async function sendWebPush(
       Urgency: 'normal',
     },
     body,
+  };
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      abort.abort();
+      resolve(null);
+    }, timeoutMs);
   });
-  await res.body?.cancel();
-  if (res.ok) return { status: 'sent', code: res.status };
-  return { status: res.status === 404 || res.status === 410 ? 'gone' : 'failed', code: res.status };
+  try {
+    const sending = options.fetch
+      ? options.fetch(sub.endpoint, { ...init, signal: abort.signal })
+      : guardedFetch(sub.endpoint, init, timeoutMs);
+    // If the timeout wins, the late answer (or its error) is ignored.
+    sending.catch(() => {});
+    const res = await Promise.race([sending, stalled]);
+    if (!res) return { status: 'failed', code: 0 };
+    await res.body?.cancel();
+    if (res.ok) return { status: 'sent', code: res.status };
+    return {
+      status: res.status === 404 || res.status === 410 ? 'gone' : 'failed',
+      code: res.status,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

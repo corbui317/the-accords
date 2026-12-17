@@ -174,6 +174,15 @@ export class Gate {
   }
 }
 
+// Runs `work` on every item, at most `limit` at a time.
+export async function mapLimit<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) await work(items[next++]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+}
+
 // Wrong passwords and invite codes: from the 21st failure an address waits 30 seconds, doubling to
 // 15 minutes. Wrong passwords: from the 6th an account waits a minute, doubling to an hour.
 export const addressFailures = new Backoff({ free: 20, baseMs: 30_000, maxMs: 15 * 60_000 });
