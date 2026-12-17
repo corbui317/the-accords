@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addressKey } from '../src/address.ts';
-import { Backoff, BusyError, Budget, Gate } from '../src/throttle.ts';
+import { Backoff, BusyError, Budget, Gate, mapLimit } from '../src/throttle.ts';
 
 function clock(start = 1_000_000) {
   const time = { now: start };
@@ -153,5 +153,26 @@ describe('Gate', () => {
     expect(started).toEqual([0, 1, 2, 3]);
     // Free again.
     await expect(gate.run(async () => 'ok')).resolves.toBe('ok');
+  });
+});
+
+describe('mapLimit', () => {
+  it('runs at most six at a time and all of them', async () => {
+    let running = 0;
+    let most = 0;
+    const done: number[] = [];
+    await mapLimit(
+      Array.from({ length: 20 }, (_, i) => i),
+      6,
+      async (i) => {
+        running++;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running--;
+        done.push(i);
+      },
+    );
+    expect(most).toBe(6);
+    expect(done).toHaveLength(20);
   });
 });
