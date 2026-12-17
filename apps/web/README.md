@@ -1,6 +1,6 @@
 # @accords/web
 
-The Accords web app: React + Vite, served by the app server in `apps/server` (Node and Postgres). Database migrations live in `apps/server/migrations`. Operators: see `docs/setup.md`.
+The Accords web app: React + Vite, served by the app server in `apps/server` (Node and Postgres). Database migrations live in `apps/server/migrations`. Operators: see `docs/setup.md`. Security model and how to report a problem: see `SECURITY.md` at the repo root.
 
 ## Run it locally
 
