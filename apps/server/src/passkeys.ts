@@ -41,27 +41,43 @@ export function relyingParty(req: IncomingMessage): RelyingParty | null {
 }
 
 // Challenges the server has made and not yet had answered. In memory: a restart only means a
-// Player starts the prompt again. Bounded, oldest out first.
+// Player starts the prompt again. Bounded, oldest out first, and each owner (an account, or the
+// address asking for a sign-in) holds at most `perOwner`, so one caller cannot push out everyone
+// else's.
 type Purpose = 'register' | 'sign-in' | 'add' | 'remove';
 export class Challenges {
   private pending = new Map<
     string,
-    { purpose: Purpose; accountId: string | null; until: number }
+    { purpose: Purpose; accountId: string | null; owner: string | null; until: number }
   >();
   private now: () => number;
   private max: number;
-  constructor(now: () => number = Date.now, max = 5000) {
+  private perOwner: number;
+  constructor(now: () => number = Date.now, max = 5000, perOwner = 8) {
     this.now = now;
     this.max = max;
+    this.perOwner = perOwner;
   }
 
-  issue(challenge: string, purpose: Purpose, accountId: string | null): void {
+  // `owner` defaults to the account; null means no per-owner limit.
+  issue(
+    challenge: string,
+    purpose: Purpose,
+    accountId: string | null,
+    owner: string | null = accountId,
+  ): void {
     const now = this.now();
+    if (owner !== null) {
+      const mine = [...this.pending].filter(([, c]) => c.owner === owner);
+      for (const [key] of mine.slice(0, Math.max(0, mine.length - this.perOwner + 1))) {
+        this.pending.delete(key);
+      }
+    }
     for (const [key, c] of this.pending) {
       if (c.until > now && this.pending.size < this.max) break;
       this.pending.delete(key);
     }
-    this.pending.set(challenge, { purpose, accountId, until: now + challengeMs });
+    this.pending.set(challenge, { purpose, accountId, owner, until: now + challengeMs });
   }
 
   // True once for a challenge made for this purpose and account; it is spent either way.
@@ -71,7 +87,11 @@ export class Challenges {
     return Boolean(c && c.until > this.now() && c.purpose === purpose && c.accountId === accountId);
   }
 }
+// Challenges for a signed-in Player (adding, proving) and for anyone signing in are kept apart, so
+// asking for sign-in options, which needs no account, cannot push out a Player's own.
 export const challenges = new Challenges();
+const signInChallenges = new Challenges();
+const storeFor = (purpose: Purpose) => (purpose === 'sign-in' ? signInChallenges : challenges);
 
 export type PasskeyInfo = {
   id: string;
@@ -250,12 +270,12 @@ async function verifyAssertion(
   if (!row) {
     // Spend the challenge anyway, as a wrong answer would have.
     const spent = challengeOf(given);
-    if (spent) challenges.take(spent, purpose, accountId);
+    if (spent) storeFor(purpose).take(spent, purpose, accountId);
     throw new AccountError('That passkey is not known here');
   }
   const verified = await verifyAuthenticationResponse({
     response: given,
-    expectedChallenge: (c) => challenges.take(c, purpose, accountId),
+    expectedChallenge: (c) => storeFor(purpose).take(c, purpose, accountId),
     expectedOrigin: rp.origin,
     expectedRPID: rp.rpID,
     credential: credentialOf(row),
@@ -283,12 +303,14 @@ function challengeOf(response: AuthenticationResponseJSON): string | null {
   }
 }
 
-export async function signInOptions(rp: RelyingParty) {
+// `address` is the caller's throttle key (null when addresses are not counted): each address holds
+// only a few sign-in challenges at once.
+export async function signInOptions(rp: RelyingParty, address: string | null) {
   const options = await generateAuthenticationOptions({
     rpID: rp.rpID,
     userVerification: 'required',
   });
-  challenges.issue(options.challenge, 'sign-in', null);
+  signInChallenges.issue(options.challenge, 'sign-in', null, address);
   return options;
 }
 

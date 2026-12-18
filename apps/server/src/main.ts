@@ -106,12 +106,17 @@ function cookie(req: IncomingMessage, name: string): string | undefined {
   return cookieValues(req, name)[0];
 }
 
-// The session token the request carries: the __Host- one if there is one, else the old name's. A
-// name sent twice with different values (someone planted a second cookie) is refused.
+// The session token the request carries: the __Host- one if there is one, else the old name's. The
+// name used, sent twice with different values (someone planted a second cookie), is refused. Only
+// that name is checked: another site on the parent domain can plant old-name cookies, and they must
+// not end a session the __Host- cookie holds.
 function sessionTokenOf(req: IncomingMessage): string | undefined {
-  const named = [hostSessionCookie, sessionCookie].map((name) => cookieValues(req, name));
-  if (named.some((values) => new Set(values).size > 1)) return undefined;
-  return named[0]![0] ?? named[1]![0];
+  for (const name of [hostSessionCookie, sessionCookie]) {
+    const values = cookieValues(req, name);
+    if (values.length === 0) continue;
+    return new Set(values).size === 1 ? values[0] : undefined;
+  }
+  return undefined;
 }
 
 async function body(req: IncomingMessage, limit = 10_000): Promise<Record<string, unknown>> {
@@ -201,6 +206,12 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
   try {
     if (!saved?.state || !saved.verifier || params.get('state') !== saved.state || !code) {
       throw new AccountError('Google sign-in failed');
+    }
+    // An address paused for wrong invite codes may not try another one this way either.
+    if (saved.invite && (await countAddresses())) {
+      if (addressFailures.retryAfter(addressKey(clientAddress(req)))) {
+        throw new InviteError('Too many wrong invite codes. Try again later');
+      }
     }
     const claims = await googleClaims(code, saved.verifier, googleRedirectUri(req, secure));
     const account = await googleAccount(claims.sub, claims.email, saved.invite);
@@ -306,7 +317,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     const rp = relyingParty(req);
     if (!rp) return json(res, 404, { error: 'Passkeys need an HTTPS address' });
     if (route === 'POST /api/passkeys/sign-in-options') {
-      return json(res, 200, await signInOptions(rp));
+      return json(res, 200, await signInOptions(rp, address));
     }
     if (route === 'POST /api/passkeys/sign-in') {
       const account = await signInWithPasskey(rp, (await body(req, passkeyBody)).response);

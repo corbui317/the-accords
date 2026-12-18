@@ -255,11 +255,13 @@ export async function signIn(
   const key = row ? `account:${row.id}` : `name:${name}`;
   const right = await countedPasswordCheck(key, address, async () => {
     if (typeof password !== 'string') return false;
+    // An account with no password (Google only) is checked against the dummy hash too, so the
+    // time taken does not say which names are Google accounts.
     const matches = await passwordMatches(
       password,
-      row ? row.password_hash : await unknownAccountHash(),
+      row?.password_hash ?? (await unknownAccountHash()),
     );
-    return Boolean(row) && matches;
+    return Boolean(row?.password_hash) && matches;
   });
   if (!right || !row) throw new GuessError('Wrong username or password');
   if (row.totp_secret) {
@@ -341,17 +343,25 @@ export async function endSessions(accountId: string, version: number): Promise<v
   );
 }
 
-// Sets a temporary password, clears two-factor, ends the Player's sessions and makes them choose
-// a new password at their next sign-in. Returns the temporary password, to be shown once.
+// Sets a temporary password, clears two-factor and passkeys, ends the Player's sessions and makes
+// them choose a new password at their next sign-in. Passkeys go too, so whoever added one with a
+// stolen password cannot sign back in after the reset. Returns the temporary password, to be
+// shown once.
 export async function resetPassword(username: unknown): Promise<string> {
   const temporary = randomBytes(9).toString('base64url');
-  const { rowCount } = await pool.query(
-    `update public.accounts set password_hash = $2, totp_secret = null, totp_last_step = null,
-       must_change_password = true, session_version = session_version + 1
-     where username = $1`,
+  const { rows } = await pool.query<{ n: string }>(
+    `with reset as (
+       update public.accounts set password_hash = $2, totp_secret = null, totp_last_step = null,
+         must_change_password = true, session_version = session_version + 1
+       where username = $1
+       returning id
+     ), gone as (
+       delete from public.passkeys p using reset where p.account_id = reset.id
+     )
+     select count(*) as n from reset`,
     [String(username ?? '').toLowerCase(), await hashPassword(temporary)],
   );
-  if (!rowCount) throw new AccountError('No Player has that username');
+  if (!Number(rows[0]!.n)) throw new AccountError('No Player has that username');
   return temporary;
 }
 

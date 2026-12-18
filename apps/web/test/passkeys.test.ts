@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { freshTotpCode } from '../e2e/support/totp';
 import { SoftwareAuthenticator } from './authenticator';
-import { adminSql, newPlayer, password, signIn } from './support';
+import { accords, adminSql, newPlayer, password, signIn } from './support';
 import type { TestPlayer } from './support';
 
 // Passkeys work only over HTTPS. The tests reach the server over HTTP and say they came in over
@@ -309,6 +309,17 @@ describe('signing in with a passkey', () => {
     expect(second.data.username).toBe(ada.username);
     expect(second.cookies.some((c) => c.startsWith('__Host-accords_session='))).toBe(true);
   }, 60_000);
+});
+
+describe('an Operator password reset', () => {
+  it('removes the Player’s passkeys, so one added with a stolen password stops working', async () => {
+    const ada = await newPlayer('Ada');
+    const device = await addPasskey(await sessionOf(ada));
+    await accords('reset-password', ada.username);
+    expect((await passkeySignIn(device)).status).toBe(400);
+    const rows = await adminSql(`select 1 from public.passkeys where account_id = '${ada.id}'`);
+    expect(rows).toHaveLength(0);
+  });
 });
 
 describe('removing a passkey', () => {

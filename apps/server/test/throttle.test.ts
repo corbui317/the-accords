@@ -89,6 +89,14 @@ describe('Backoff', () => {
     for (let i = 0; i < 500; i++) backoff.fail(`name${i}`);
     expect(backoff.size).toBeLessThanOrEqual(100);
   });
+
+  it('still counts a new key when every other key is paused', () => {
+    const { now } = clock();
+    const backoff = new Backoff({ free: 0, baseMs: 60_000, maxMs: 3_600_000, maxKeys: 10 }, now);
+    for (let i = 0; i < 10; i++) backoff.fail(`name${i}`);
+    backoff.fail('ada');
+    expect(backoff.retryAfter('ada')).toBe(60);
+  });
 });
 
 describe('Budget', () => {

@@ -60,7 +60,7 @@ export class Backoff {
       );
       set = entry.until = now + pause;
     }
-    this.trim(now);
+    this.trim(now, key);
     let open = true;
     const mine = entry;
     return {
@@ -81,16 +81,17 @@ export class Backoff {
     this.entries.delete(key);
   }
 
-  private trim(now: number): void {
+  // Never drops `keep`, the key being counted right now: its failure must count.
+  private trim(now: number, keep: string): void {
     const max = this.options.maxKeys ?? 10_000;
     if (this.entries.size <= max) return;
     for (const [k, e] of this.entries) {
-      if (e.until <= now && now - e.last > 60_000) this.entries.delete(k);
+      if (k !== keep && e.until <= now && now - e.last > 60_000) this.entries.delete(k);
     }
     // Still full: drop the keys that were touched longest ago and are not paused.
     for (const [k, e] of this.entries) {
       if (this.entries.size <= max) break;
-      if (e.until <= now) this.entries.delete(k);
+      if (k !== keep && e.until <= now) this.entries.delete(k);
     }
   }
 

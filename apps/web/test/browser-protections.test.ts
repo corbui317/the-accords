@@ -140,6 +140,17 @@ describe('the session cookie', () => {
     expect((await session(`${host(a)}; ${host(b)}`)).status).toBe(401);
   });
 
+  it('ignores old-name cookies another site planted when the __Host- one is there', async () => {
+    const ada = await newPlayer('Ada');
+    const bob = await newPlayer('Bob');
+    const a = (await signInCookie(ada.username))!;
+    const b = (await signInCookie(bob.username))!;
+    const good = a.replace('accords_session', '__Host-accords_session');
+    const res = await session(`${a}; ${b}; ${good}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ username: ada.username });
+  });
+
   it('is cleared under both names at sign-out on HTTPS', async () => {
     const ada = await newPlayer('Ada');
     const res = await post(
