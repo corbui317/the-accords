@@ -3,12 +3,13 @@ import { promisify } from 'node:util';
 import { pool, transaction } from './db.ts';
 import { accountFailures, addressFailures, passwordChecks, ThrottledError } from './throttle.ts';
 import { AccountError, GuessError, InviteError } from './errors.ts';
+import { checkSetupCode, setupCodeNeeded, useSetupCode } from './setup-code.ts';
 import { checkInvite, inviteOnly, normalInvite, useInvite } from './invites.ts';
 import { codeStep, isTotpSecret } from './totp.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export { AccountError, GuessError, InviteError } from './errors.ts';
+export { AccountError, GuessError, InviteError, SetupError } from './errors.ts';
 
 export type Account = { id: string; username: string; sessionVersion: number };
 
@@ -55,17 +56,24 @@ export async function signUp(
   username: unknown,
   password: unknown,
   invite?: unknown,
+  setup?: unknown,
 ): Promise<Account> {
   const name = normalUsername(username);
   if (typeof password !== 'string' || password.length < 8) {
     throw new AccountError('A password is at least 8 characters');
   }
-  const code = await requireInvite(invite);
-  return createAccount(name, await hashPassword(password), null, code);
+  const code = await requireInvite(invite, setup);
+  return createAccount(name, await hashPassword(password), null, code, setup);
 }
 
-// The normalised invite code to use up with the new account, or null when invites are not needed.
-async function requireInvite(invite: unknown): Promise<string | null> {
+// What a new account must show: while no account exists, the setup code (checked again, and used
+// up, in the transaction that makes the account); after that, an invite code when invite-only is
+// on. Returns the normalised invite code to use up with the account, or null when none is needed.
+async function requireInvite(invite: unknown, setup: unknown): Promise<string | null> {
+  if (await setupCodeNeeded()) {
+    await checkSetupCode(setup);
+    return null;
+  }
   if (!(await inviteOnly())) return null;
   const code = normalInvite(invite);
   await checkInvite(code);
@@ -78,12 +86,16 @@ async function createAccount(
   hash: string | null,
   googleSub: string | null,
   invite: string | null,
+  setup: unknown = undefined,
 ): Promise<Account> {
   const client = await pool.connect();
   try {
     return await transaction(client, async () => {
       // One sign-up at a time, so exactly one first account becomes the Operator.
       await client.query('select pg_advisory_xact_lock(4344)');
+      // The first account uses the setup code up; a second one racing for it finds accounts.
+      const first = await setupCodeNeeded(client);
+      if (first) await checkSetupCode(setup, client);
       const taken = await client.query('select 1 from public.accounts where username = $1', [name]);
       if (taken.rowCount) throw new AccountError('That username is taken');
       const { rows } = await client.query<{ id: string }>(
@@ -95,6 +107,7 @@ async function createAccount(
       // In the same transaction, so the code is used up exactly when the account exists, and
       // two sign-ups racing for one code cannot both get an account.
       if (invite !== null) await useInvite(client, invite, rows[0]!.id);
+      if (first) await useSetupCode(client);
       return { id: rows[0]!.id, username: name, sessionVersion: 0 };
     });
   } catch (e) {
@@ -112,10 +125,11 @@ export async function googleAccount(
   sub: string,
   email: unknown,
   invite: unknown,
+  setup?: unknown,
 ): Promise<Account & { codeNeeded: boolean }> {
   const existing = await googleLinked(sub);
   if (existing) return existing;
-  const code = await requireInvite(invite);
+  const code = await requireInvite(invite, setup);
   const base = (
     String(email ?? '')
       .split('@')[0]!
@@ -127,7 +141,7 @@ export async function googleAccount(
   for (let i = 0; i < 5; i++) {
     const name = i === 0 ? base : `${base}_${randomBytes(2).toString('hex')}`;
     try {
-      return { ...(await createAccount(name, null, sub, code)), codeNeeded: false };
+      return { ...(await createAccount(name, null, sub, code, setup)), codeNeeded: false };
     } catch (e) {
       if (!(e instanceof AccountError) || e instanceof InviteError) throw e;
       // Two callbacks for one Google account racing: the other one made it.

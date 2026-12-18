@@ -12,6 +12,7 @@ import {
   endSessions,
   googleAccount,
   InviteError,
+  SetupError,
   removeTwoFactor,
   resetPassword,
   sessionAccount,
@@ -32,6 +33,7 @@ import { asPlayer, migrate, OldDatabaseError, pool, serverSecret } from './db.ts
 import { GameError, callFunction, read, saveOrders } from './game.ts';
 import { googleClaims, googleOn, googleStart } from './google.ts';
 import { inviteOnly, makeInvite, revokeInvite, setInviteOnly, unusedInvites } from './invites.ts';
+import { announceSetupCode, setupCodeNeeded } from './setup-code.ts';
 import { vapidKeys } from './notify.ts';
 import {
   addPasskey,
@@ -75,6 +77,7 @@ try {
   await pool.end();
   process.exit(1);
 }
+await announceSetupCode();
 const secret = await serverSecret('session');
 const { publicKey: pushKey } = await vapidKeys();
 startBackground();
@@ -187,7 +190,13 @@ function redirect(res: ServerResponse, location: string, cookies: string[]): voi
 
 // Google sign-in keeps its state (and, for a Player with two-factor on, who is half signed in) in
 // a short-lived signed cookie.
-type GoogleState = { state?: string; verifier?: string; invite?: string; pending?: string };
+type GoogleState = {
+  state?: string;
+  verifier?: string;
+  invite?: string;
+  setup?: string;
+  pending?: string;
+};
 const googleCookie = 'accords_google';
 function googleCookieHeader(value: string, secure: boolean): string {
   return `${googleCookie}=${value}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? '; Secure' : ''}`;
@@ -208,13 +217,13 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
       throw new AccountError('Google sign-in failed');
     }
     // An address paused for wrong invite codes may not try another one this way either.
-    if (saved.invite && (await countAddresses())) {
+    if ((saved.invite || saved.setup) && (await countAddresses())) {
       if (addressFailures.retryAfter(addressKey(clientAddress(req)))) {
         throw new InviteError('Too many wrong invite codes. Try again later');
       }
     }
     const claims = await googleClaims(code, saved.verifier, googleRedirectUri(req, secure));
-    const account = await googleAccount(claims.sub, claims.email, saved.invite);
+    const account = await googleAccount(claims.sub, claims.email, saved.invite, saved.setup);
     if (account.codeNeeded) {
       const pending = seal(secret, { pending: account.id }, 600);
       return redirect(res, '/?google=code', [googleCookieHeader(pending, secure)]);
@@ -226,7 +235,8 @@ async function googleCallback(req: IncomingMessage, res: ServerResponse, secure:
     if (e instanceof InviteError && e.guess && (await countAddresses())) {
       addressFailures.fail(addressKey(clientAddress(req)));
     }
-    const reason = e instanceof InviteError ? 'invite' : 'failed';
+    const reason =
+      e instanceof SetupError ? 'setup' : e instanceof InviteError ? 'invite' : 'failed';
     redirect(res, `/?google=${reason}`, [clearedGoogleCookie]);
   }
 }
@@ -268,20 +278,22 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
   if (route === 'GET /api/config') {
     return json(res, 200, {
       inviteOnly: await inviteOnly(),
+      // True until the first account is made: sign-up then needs the code in the server log.
+      setupCode: await setupCodeNeeded(),
       google: googleOn,
       // Passkeys are offered only over HTTPS, on a domain name.
       passkeys: relyingParty(req) !== null,
     });
   }
   if (route === 'POST /api/sign-up' || route === 'POST /api/sign-in') {
-    const { username, password, code, invite } = await body(req);
+    const { username, password, code, invite, setup } = await body(req);
     const wait = address === null ? 0 : addressFailures.retryAfter(address);
     if (wait) throw new ThrottledError(wait);
     let account;
     try {
       account =
         route === 'POST /api/sign-up'
-          ? await signUp(username, password, invite)
+          ? await signUp(username, password, invite, setup)
           : await signIn(username, password, code, address);
     } catch (e) {
       // A wrong invite code counts against the address (a wrong password is counted in signIn).
@@ -295,9 +307,11 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string): Pro
     });
   }
   if (googleOn && route === 'GET /api/google/start') {
-    const invite = new URL(req.url ?? '', 'http://x').searchParams.get('invite') ?? '';
+    const query = new URL(req.url ?? '', 'http://x').searchParams;
+    const invite = query.get('invite') ?? '';
+    const setup = query.get('setup') ?? '';
     const { url, state, verifier } = googleStart(googleRedirectUri(req, secure));
-    const saved = seal(secret, { state, verifier, invite }, 600);
+    const saved = seal(secret, { state, verifier, invite, setup }, 600);
     return redirect(res, url, [googleCookieHeader(saved, secure)]);
   }
   if (googleOn && route === 'GET /api/google/callback') return googleCallback(req, res, secure);

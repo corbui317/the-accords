@@ -38,6 +38,13 @@ beforeAll(async () => {
     { cwd: root },
   );
   container = stdout.trim();
+  await serverUp();
+  // This server counts accounts only, like the main one (see manualResolver in support.ts); the
+  // last test turns the address throttle on.
+  await sql(`insert into public.service_config (key, value) values ('throttle', 'off')`);
+}, 90_000);
+
+async function serverUp() {
   for (let i = 0; i < 120; i++) {
     if (
       await fetch(`${extras}/api/config`).then(
@@ -45,14 +52,19 @@ beforeAll(async () => {
         () => false,
       )
     )
-      break;
+      return;
     await new Promise((r) => setTimeout(r, 500));
-    if (i === 119) throw new Error('The second app server did not start');
   }
-  // This server counts accounts only, like the main one (see manualResolver in support.ts); the
-  // last test turns the address throttle on.
-  await sql(`insert into public.service_config (key, value) values ('throttle', 'off')`);
-}, 90_000);
+  throw new Error('The second app server did not start');
+}
+
+// The setup codes the server has printed so far, in order.
+async function printedCodes(): Promise<string[]> {
+  const { stdout, stderr } = await run('docker', ['logs', container]);
+  return [...`${stdout}${stderr}`.matchAll(/Setup code for the first account: (\S+)/g)].map(
+    (m) => m[1]!,
+  );
+}
 
 afterAll(async () => {
   if (container) await run('docker', ['rm', '-f', container]);
@@ -102,17 +114,86 @@ async function freshInvite() {
   return operator<{ code: string; expiresAt: string }>('POST', 'operator/invites');
 }
 
+describe('setup code', () => {
+  let code = '';
+  const guest = () => apiClient(undefined, extras);
+
+  it('is printed at start, and again, the same, on each restart until used', async () => {
+    const [first] = await printedCodes();
+    expect(first).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    code = first!;
+    await run('docker', ['restart', container]);
+    await serverUp();
+    expect(await printedCodes()).toEqual([code, code]);
+    expect(await guest()('GET', 'config')).toMatchObject({ setupCode: true });
+  }, 60_000);
+
+  it('is kept only as a hash', async () => {
+    const rows = await sql<{ value: string }>(
+      `select value from public.service_config where key = 'setup_code_hash'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.value).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('is needed for the first sign-up, by password', async () => {
+    const none = await signUp(extras, { username: uniqueName('early') });
+    expect(none.status).toBe(400);
+    expect(none.data.error).toMatch(/setup code/);
+    const wrong = await signUp(extras, { username: uniqueName('early'), setup: 'ABCD-EFGH-JKLM' });
+    expect(wrong).toMatchObject({ status: 400, data: { error: 'That setup code does not work' } });
+    expect(await sql(`select 1 from public.accounts`)).toHaveLength(0);
+  });
+
+  it('is needed for the first sign-up, by Google', async () => {
+    expect(await googleSignIn(uniqueName('early'))).toMatchObject({
+      location: '/?google=setup',
+      session: undefined,
+    });
+    expect(await googleSignIn(uniqueName('early'), '?setup=ABCD-EFGH-JKLM')).toMatchObject({
+      location: '/?google=setup',
+      session: undefined,
+    });
+    expect(await sql(`select 1 from public.accounts`)).toHaveLength(0);
+  });
+
+  it('makes the first Google account the Operator and is then used up', async () => {
+    const typed = code.toLowerCase().replaceAll('-', ' ');
+    const first = await googleSignIn(uniqueName('first'), `?setup=${encodeURIComponent(typed)}`);
+    expect(first).toMatchObject({ status: 302, location: '/' });
+    expect(await apiClient(first.session, extras)('GET', 'session')).toMatchObject({
+      operator: true,
+    });
+    expect(await guest()('GET', 'config')).toMatchObject({ setupCode: false });
+    expect(await sql(`select 1 from public.service_config where key = 'setup_code_hash'`)).toEqual(
+      [],
+    );
+    // Sign-up is open again (invite-only is off), without the code.
+    expect((await signUp(extras, { username: uniqueName('free') })).status).toBe(200);
+    await sql(`truncate public.accounts cascade`);
+  });
+
+  it('makes the first password account the Operator', async () => {
+    // A server with no accounts again gets a new code at its next start.
+    await run('docker', ['restart', container]);
+    await serverUp();
+    const fresh = (await printedCodes()).at(-1)!;
+    expect(fresh).not.toBe(code);
+    const first = await signUp(extras, { username: uniqueName('olly'), setup: fresh });
+    expect(first.data).toMatchObject({ operator: true });
+    operator = apiClient(first.cookie, extras);
+    expect((await signUp(extras, { username: uniqueName('late'), setup: fresh })).status).toBe(200);
+  }, 60_000);
+});
+
 describe('invite codes', () => {
   it('leave sign-up open until the Operator switches invite-only on', async () => {
     expect(await apiClient(undefined, extras)('GET', 'config')).toEqual({
       inviteOnly: false,
+      setupCode: false,
       google: true,
       passkeys: false,
     });
-    // The first account on a server is its Operator.
-    const first = await signUp(extras, { username: uniqueName('olly') });
-    expect(first.data).toMatchObject({ operator: true });
-    operator = apiClient(first.cookie, extras);
     expect((await signUp(extras, { username: uniqueName('free') })).status).toBe(200);
   });
 
@@ -133,6 +214,7 @@ describe('invite codes', () => {
     await operator('PUT', 'operator/invite-only', { inviteOnly: true });
     expect(await apiClient(undefined, extras)('GET', 'config')).toEqual({
       inviteOnly: true,
+      setupCode: false,
       google: true,
       passkeys: false,
     });

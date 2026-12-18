@@ -138,18 +138,21 @@ export async function notifyNow() {
 
 // Stops the server's minute timer resolving Phases (a Seat submitting still resolves at once), so a
 // test that passes a Deadline decides when the Phase resolves. Also stops the sign-in throttle
-// counting addresses (the tests sign up many Players from one), while it still counts accounts.
+// counting addresses (the tests sign up many Players from one), while it still counts accounts, and
+// stops the first sign-up needing the setup code.
 // Never set by an Operator.
 export async function manualResolver() {
   await adminSql(
-    `insert into public.service_config (key, value) values ('resolver', 'manual'), ('throttle', 'off')
+    `insert into public.service_config (key, value) values ('resolver', 'manual'), ('throttle', 'off'), ('setup_code', 'off')
      on conflict (key) do update set value = excluded.value`,
   );
 }
 
 // Turns the minute timer and the address throttle back on.
 export async function timedResolver() {
-  await adminSql(`delete from public.service_config where key in ('resolver', 'throttle')`);
+  await adminSql(
+    `delete from public.service_config where key in ('resolver', 'throttle', 'setup_code')`,
+  );
 }
 
 // Makes the server record pushes in push_deliveries instead of sending them (the test endpoints
