@@ -5,10 +5,12 @@ import { api } from './api';
 import type { Me } from './api';
 
 // What the server has switched on (invite-only sign-up, Google sign-in, passkeys on HTTPS).
-type Config = { inviteOnly: boolean; google: boolean; passkeys: boolean };
+type Config = { inviteOnly: boolean; setupCode: boolean; google: boolean; passkeys: boolean };
 
 // Where a Google sign-in comes back with ?google=…: a code is needed, or it was refused.
 const googleErrors: Record<string, string> = {
+  setup:
+    'The first account needs the setup code from the server log. Enter it, then sign in again.',
   invite: 'New accounts need an invite code from the Operator. Enter it, then sign in again.',
   failed: 'Google sign-in did not work. Try again.',
 };
@@ -16,6 +18,7 @@ const googleErrors: Record<string, string> = {
 export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [config, setConfig] = useState<Config>({
     inviteOnly: false,
+    setupCode: false,
     google: false,
     passkeys: false,
   });
@@ -23,10 +26,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [googleReturn, setGoogleReturn] = useState(() =>
     new URLSearchParams(window.location.search).get('google'),
   );
-  const [creating, setCreating] = useState(googleReturn === 'invite');
+  const [creating, setCreating] = useState(googleReturn === 'invite' || googleReturn === 'setup');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [invite, setInvite] = useState('');
+  const [setup, setSetup] = useState('');
   // Set once the server says this Player has two-factor on.
   const [code, setCode] = useState<string | null>(googleReturn === 'code' ? '' : null);
   const [error, setError] = useState(googleErrors[googleReturn ?? ''] ?? '');
@@ -58,7 +62,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         {
           username,
           password,
-          ...(creating && config.inviteOnly ? { invite } : {}),
+          ...(creating && config.setupCode ? { setup } : {}),
+          ...(creating && config.inviteOnly && !config.setupCode ? { invite } : {}),
           ...(code === null ? {} : { code }),
         },
       );
@@ -89,6 +94,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
       setError((err as Error).message);
     }
   }
+
+  const googleQuery = new URLSearchParams();
+  if (config.setupCode && setup) googleQuery.set('setup', setup);
+  else if (invite) googleQuery.set('invite', invite);
+  const googleLink = `/api/google/start${googleQuery.size ? `?${googleQuery}` : ''}`;
 
   if (code !== null) {
     return (
@@ -156,7 +166,23 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
-          {creating && config.inviteOnly && (
+          {creating && config.setupCode && (
+            <label>
+              Setup code
+              <input
+                required
+                autoCapitalize="characters"
+                autoComplete="off"
+                value={setup}
+                onChange={(e) => setSetup(e.target.value)}
+              />
+              <small>
+                This is the first account, so it becomes the Operator. The code is in the server
+                log: run <code>docker compose logs app</code>.
+              </small>
+            </label>
+          )}
+          {creating && config.inviteOnly && !config.setupCode && (
             <label>
               Invite code
               <input
@@ -172,9 +198,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         </form>
         {config.google && (
           <p>
-            <a href={`/api/google/start${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`}>
-              Sign in with Google
-            </a>
+            <a href={googleLink}>Sign in with Google</a>
           </p>
         )}
         {config.passkeys && !creating && browserSupportsWebAuthn() && (

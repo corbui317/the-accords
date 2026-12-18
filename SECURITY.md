@@ -13,7 +13,7 @@ Please do not open a public issue for a security problem. Report it privately as
 ## In scope
 
 - Signing in as, or acting as, another Player without their password, passkey or session.
-- Skipping a protection listed below: the sign-in throttle, the origin check, invite-only sign-up, two-factor, the Operator-only pages, or row-level security (one Player reading or changing another's private data, such as another Nation's Orders).
+- Skipping a protection listed below: the sign-in throttle, the origin check, invite-only sign-up, the setup code for the first account, two-factor, the Operator-only pages, or row-level security (one Player reading or changing another's private data, such as another Nation's Orders).
 - Making the server connect to an address on its own network through push notifications.
 - Injecting script into the app, or loading the app in someone else's page, despite the headers.
 - Anything that lets one Player see Orders before a Phase resolves, or change a Game they have no Seat in.
@@ -40,6 +40,8 @@ Where a protection lives is given as a file under `apps/server/src` unless state
 **Passkeys** (`passkeys.ts`). A Player on an HTTPS server can hold up to 20 passkeys and sign in with one. The relying party ID is the request's host and the expected origin is `https://<host>`; over plain HTTP the routes do not exist. Each sign-in checks and stores the signature counter. Adding or removing a passkey needs the current password or a fresh passkey assertion made for that action, so a stolen session alone cannot add its own way in; the last way in cannot be removed. A user-verified authenticator (PIN, fingerprint, face) is required. A passkey sign-in still asks for the two-factor code. Passkey sign-in is not throttled because an assertion cannot be guessed. Challenges are single use and expire after five minutes.
 
 **Invites** (`invites.ts`). With invite-only on (the Operator page), a new account by password or by Google needs an invite code. A code is 60 random bits, shown once and stored only as its SHA-256, works for one account and expires after 7 days; the Operator can revoke it before it is used. It is used up in the same transaction that creates the account.
+
+**Setup code** (`setup-code.ts`). While no account exists, sign-up by password or by Google needs a setup code, so a stranger reaching a fresh server first cannot become its Operator. The code is 60 random bits derived from a secret kept in the database; the server prints it to its log at every start until it is used, and checks sign-ups against its SHA-256 (`service_config`, key `setup_code_hash`). It is checked again, and used up, in the transaction that creates the first account, which also holds the sign-up lock. A wrong code counts against the address throttle like a wrong invite code. Anyone who can read the server log can read the code, which is the same trust as the Operator's shell.
 
 **Sessions** (`accounts.ts`, `main.ts`). The session is a cookie holding the account id, a session version and the time, signed with HMAC-SHA256 using a secret the server makes on first start and keeps in the database. It is `HttpOnly` and `SameSite=Lax`, and lasts a year. Signing out, and an Operator password reset, bump the account's session version, which ends the session on every device at once. The Google sign-in checks `state` and PKCE and the ID token's issuer, audience and expiry; it takes the token straight from Google over TLS and does not check its signature.
 

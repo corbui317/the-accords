@@ -11,3 +11,5 @@ export class InviteError extends AccountError {
     this.guess = guess;
   }
 }
+// A missing or wrong setup code (the first account on a server). Counts like an invite code.
+export class SetupError extends InviteError {}
