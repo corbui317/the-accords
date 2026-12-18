@@ -2,6 +2,7 @@ import { functions, reads } from '@accords/api';
 import { checkOrders, type GameState } from '@accords/engine';
 import { catalogue } from '@accords/maps/data';
 import { asPlayer, pool } from './db.ts';
+import { endpointProblem } from './netguard.ts';
 
 // The game API (the operations are listed in packages/api). Every Player action is one Postgres function from apps/server/migrations, called
 // as the signed-in Player (asPlayer), so row-level security and the functions' own checks decide
@@ -31,6 +32,11 @@ export async function callFunction(
     if (settings?.map_id != null && !Object.hasOwn(catalogue, String(settings.map_id))) {
       throw new GameError('Unknown Map');
     }
+  }
+  if (name === 'save_push_subscription') {
+    // A Player chooses where the server sends pushes, so the address must be a public https one.
+    const problem = endpointProblem(args.p_endpoint);
+    if (problem) throw new GameError(problem);
   }
   const keys = Object.keys(args);
   if (keys.some((k) => !/^p_[a-z0-9_]+$/.test(k))) throw new GameError('Bad argument name');

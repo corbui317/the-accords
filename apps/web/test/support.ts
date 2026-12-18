@@ -28,6 +28,8 @@ export function apiClient(cookie?: string, base = baseUrl): Api {
     const res = await fetch(`${base}/api/${path}`, {
       method,
       headers: {
+        // What a browser sends from a page of this server: non-GET requests need it.
+        origin: base,
         ...(cookie ? { cookie } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
@@ -45,7 +47,7 @@ export function apiClient(cookie?: string, base = baseUrl): Api {
 export async function signIn(body: { username: string; password: string; code?: string }) {
   const res = await fetch(`${baseUrl}/api/sign-in`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: baseUrl },
     body: JSON.stringify(body),
   });
   const cookie = res.headers.get('set-cookie')?.split(';')[0];
@@ -61,7 +63,7 @@ export async function newPlayer(displayName: string): Promise<TestPlayer> {
   const username = `${displayName.toLowerCase().slice(0, 8)}_${randomBytes(5).toString('hex')}`;
   const res = await fetch(`${baseUrl}/api/sign-up`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: baseUrl },
     body: JSON.stringify({ username, password }),
   });
   if (!res.ok) throw new Error(`Sign-up failed: ${await res.text()}`);
@@ -79,12 +81,15 @@ export async function inviteCode(host: TestPlayer, gameId: string): Promise<stri
 
 // Runs SQL as the database owner and returns the rows of a query. Test values are uuids and
 // literals we made, so interpolating them is fine.
-export async function adminSql<T = Record<string, unknown>>(query: string): Promise<T[]> {
+export async function adminSql<T = Record<string, unknown>>(
+  query: string,
+  database = 'accords',
+): Promise<T[]> {
   const select = /^\s*(select|with)\b/i.test(query);
   const { stdout } = await run(
     'docker',
     [
-      ...['compose', 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', 'accords'],
+      ...['compose', 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-d', database],
       ...['-v', 'ON_ERROR_STOP=1', '-qAt', '-c'],
       select ? `select coalesce(json_agg(t), '[]') from (${query}) t` : query,
     ],
@@ -132,17 +137,22 @@ export async function notifyNow() {
 }
 
 // Stops the server's minute timer resolving Phases (a Seat submitting still resolves at once), so a
-// test that passes a Deadline decides when the Phase resolves. Never set by an Operator.
+// test that passes a Deadline decides when the Phase resolves. Also stops the sign-in throttle
+// counting addresses (the tests sign up many Players from one), while it still counts accounts, and
+// stops the first sign-up needing the setup code.
+// Never set by an Operator.
 export async function manualResolver() {
   await adminSql(
-    `insert into public.service_config (key, value) values ('resolver', 'manual')
-     on conflict (key) do update set value = 'manual'`,
+    `insert into public.service_config (key, value) values ('resolver', 'manual'), ('throttle', 'off'), ('setup_code', 'off')
+     on conflict (key) do update set value = excluded.value`,
   );
 }
 
-// Turns the minute timer back on.
+// Turns the minute timer and the address throttle back on.
 export async function timedResolver() {
-  await adminSql(`delete from public.service_config where key = 'resolver'`);
+  await adminSql(
+    `delete from public.service_config where key in ('resolver', 'throttle', 'setup_code')`,
+  );
 }
 
 // Makes the server record pushes in push_deliveries instead of sending them (the test endpoints
