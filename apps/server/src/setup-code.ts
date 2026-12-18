@@ -60,14 +60,16 @@ export async function announceSetupCode(): Promise<void> {
 }
 
 // Refuses a missing or wrong code. A missing one is only a Player who has not been told yet; a
-// wrong one (`guess`) counts against the address.
-export async function checkSetupCode(given: unknown, db: Queryable = pool): Promise<string> {
+// wrong one (`guess`) counts against the address. Given a client (the sign-up transaction, which
+// holds the sign-up lock), it only compares through that client: taking a second connection from
+// the pool there could wait forever once every pooled connection waits on the lock.
+export async function checkSetupCode(given: unknown, db?: Queryable): Promise<string> {
   const normal = normalInvite(given);
   if (!normal) {
     throw new SetupError('Enter the setup code from the server log (docker compose logs app)');
   }
-  await setupCode();
-  const { rowCount } = await db.query(
+  if (!db) await setupCode();
+  const { rowCount } = await (db ?? pool).query(
     `select 1 from public.service_config where key = 'setup_code_hash' and value = $1`,
     [hashOf(normal)],
   );

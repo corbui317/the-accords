@@ -96,6 +96,11 @@ async function createAccount(
       // The first account uses the setup code up; a second one racing for it finds accounts.
       const first = await setupCodeNeeded(client);
       if (first) await checkSetupCode(setup, client);
+      // A sign-up that passed on the setup code but lost the race for the first account (or one
+      // made as invite-only was switched on) needs an invite like any other.
+      if (!first && invite === null && (await inviteOnly(client))) {
+        throw new InviteError('Enter an invite code from the Operator');
+      }
       const taken = await client.query('select 1 from public.accounts where username = $1', [name]);
       if (taken.rowCount) throw new AccountError('That username is taken');
       const { rows } = await client.query<{ id: string }>(

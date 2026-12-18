@@ -98,7 +98,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const googleQuery = new URLSearchParams();
   if (config.setupCode && setup) googleQuery.set('setup', setup);
   else if (invite) googleQuery.set('invite', invite);
-  const googleLink = `/api/google/start${googleQuery.size ? `?${googleQuery}` : ''}`;
+  const googleLink = `/api/google/start${googleQuery.toString() ? `?${googleQuery}` : ''}`;
 
   if (code !== null) {
     return (

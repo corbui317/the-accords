@@ -31,8 +31,8 @@ function hashOf(normal: string): string {
 const usable = 'used_at is null and revoked_at is null and expires_at > now()';
 
 // Whether new accounts need an invite code (the Operator's switch, stored in the database).
-export async function inviteOnly(): Promise<boolean> {
-  const { rowCount } = await pool.query(
+export async function inviteOnly(db: Pick<PoolClient, 'query'> = pool): Promise<boolean> {
+  const { rowCount } = await db.query(
     `select 1 from public.service_config where key = 'invite_only' and value = 'on'`,
   );
   return Boolean(rowCount);
