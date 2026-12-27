@@ -106,3 +106,13 @@ test('zoom buttons resize the Map', async ({ page }) => {
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect.poll(async () => (await board.boundingBox())?.width ?? 0).toBeGreaterThan(before);
 });
+
+test('zooming in from all the way out always shows the Map larger', async ({ page }) => {
+  await startedGame(page);
+  const board = page.getByTestId('board');
+  const height = async () => (await board.boundingBox())?.height ?? 0;
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+  const before = await height();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(height).toBeGreaterThan(before + 1);
+});

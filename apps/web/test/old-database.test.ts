@@ -24,7 +24,6 @@ describe('a database made by the old migrations', () => {
   afterAll(async () => {
     await adminSql('drop database if exists old_migrations_check');
     await adminSql('drop database if exists new_migrations_check');
-    await adminSql('drop database if exists upgrade_check');
   });
 
   it('stops with the wipe message and changes nothing', async () => {
@@ -90,6 +89,8 @@ describe('updating a database with a running Europe Game', () => {
       (select jsonb_agg(p) from public.phases p where p.game_id = g.id) as phases,
       (select to_jsonb(m) from public.map_starts m where m.map_id = g.map_id) as start
       from public.games g`);
+
+  afterAll(() => adminSql('drop database if exists upgrade_check'));
 
   it('adds Orrenmark and leaves the Game unchanged', async () => {
     await adminSql('drop database if exists upgrade_check');

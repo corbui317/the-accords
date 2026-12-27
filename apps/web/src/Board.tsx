@@ -125,11 +125,17 @@ export function Board({
   const color = new Map(map.nations.map((n) => [n.id, n.color]));
   const nationName = new Map(map.nations.map((n) => [n.id, n.name]));
   const provinces = new Map(map.provinces.map((p) => [p.id, p]));
-  const step = (by: number) =>
+  const scroller = useRef<HTMLDivElement>(null);
+  const step = (by: number) => {
+    // Where the board already fits at full width, step 0 would look the same as 1: skip it.
+    const fullHeight =
+      ((scroller.current?.clientWidth ?? 0) * (art.height + 2 * margin)) / (art.width + 2 * margin);
+    const first = fullHeight <= window.innerHeight * 0.75 ? 1 : 0;
     setZoom((z) => {
-      const i = zoomSteps.indexOf(z);
-      return zoomSteps[Math.min(zoomSteps.length - 1, Math.max(0, i + by))] ?? z;
+      const i = zoomSteps.indexOf(Math.max(first, z));
+      return zoomSteps[Math.min(zoomSteps.length - 1, Math.max(first, i + by))] ?? z;
     });
+  };
 
   return (
     <div className="board">
@@ -141,7 +147,7 @@ export function Board({
           +
         </button>
       </div>
-      <div className="board-scroll" tabIndex={0} role="region" aria-label="Map">
+      <div ref={scroller} className="board-scroll" tabIndex={0} role="region" aria-label="Map">
         <svg
           viewBox={`${-margin} ${-margin} ${art.width + 2 * margin} ${art.height + 2 * margin}`}
           style={zoom ? { width: `${zoom * 100}%` } : { width: '100%', maxHeight: '75vh' }}
