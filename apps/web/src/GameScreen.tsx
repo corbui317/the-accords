@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { artCatalogue, catalogue } from '@accords/maps';
-import { formatOrder, unitKeyOf } from '@accords/engine';
+import { formatDate, formatOrder, unitKeyOf } from '@accords/engine';
 import type { GameState, Order, Results } from '@accords/engine';
 import type { GameView } from './game-service';
 import { ApiError } from './api';
@@ -21,7 +21,6 @@ const playedOf = (d: Loaded): AnyPhase[] =>
   sortPhases([...(d.phase ? [d.phase] : []), ...d.past_phases]);
 
 const noOrders: Order[] = [];
-const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn', winter: 'Winter' };
 
 export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
@@ -191,8 +190,8 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
   const boardState = viewed?.state_before as GameState | undefined;
   const phaseTitle = (p: AnyPhase) =>
     (p.state_before as GameState).finished
-      ? `Final position, ${seasonName[p.season]} ${p.year}`
-      : `${seasonName[p.season]} ${p.year}, ${p.kind}`;
+      ? `Final position, ${formatDate(p.season, p.year)}`
+      : `${formatDate(p.season, p.year)}, ${p.kind}`;
   const mapMarks = shown && past ? resultMarks(shown) : entry.marks;
   const mapHighlights = shown && past ? resultHighlights(shown) : entry.highlights;
   const arrivedBy = past ? resultsOf(played[viewIndex - 1]) : (data.arrived_by as Results | null);
@@ -373,7 +372,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
             {phase && !past && (
               <>
                 <p>
-                  {seasonName[phase.season]} {phase.year}, {phase.kind} Phase.
+                  {formatDate(phase.season, phase.year)}, {phase.kind} Phase.
                 </p>
                 {game.status === 'active' && !game.paused && (
                   <Countdown deadline={phase.deadline} />
@@ -629,7 +628,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
                 onUnread={setUnread}
                 phaseLabel={(phaseId) => {
                   const p = played.find((x) => x.id === phaseId);
-                  return p ? `${seasonName[p.season]} ${p.year}, ${p.kind}` : '';
+                  return p ? `${formatDate(p.season, p.year)}, ${p.kind}` : '';
                 }}
               />
             </div>
@@ -639,7 +638,7 @@ export function GameScreen({ id, userId }: { id: string; userId: string }) {
         <>
           {phase && (
             <p>
-              {seasonName[phase.season]} {phase.year}, {phase.kind} Phase. Deadline{' '}
+              {formatDate(phase.season, phase.year)}, {phase.kind} Phase. Deadline{' '}
               {new Date(phase.deadline).toLocaleString()}.
             </p>
           )}

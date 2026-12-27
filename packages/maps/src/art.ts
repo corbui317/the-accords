@@ -17,6 +17,8 @@ export interface MapArt {
    * more, under "id/coast" (for example "spa/nc"), where a Fleet on that coast stands.
    */
   units: Record<string, Point>;
+  /** Mountains nobody can enter: the ground they cover and the peaks on it, as SVG path data. */
+  scenery?: { ground: string; peaks: string };
 }
 
 /**
@@ -43,5 +45,8 @@ export function parseArt(svg: string): MapArt {
     if (m[1] === 'label') art.labels[m[2] as string] = at;
     else art.units[(m[2] as string).replace('-', '/')] = at;
   }
+  const ground = /<path class="ground" d="([^"]+)"/.exec(svg)?.[1];
+  const peaks = /<path class="peaks" d="([^"]+)"/.exec(svg)?.[1];
+  if (ground && peaks) art.scenery = { ground, peaks };
   return art;
 }

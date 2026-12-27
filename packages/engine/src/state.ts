@@ -1,7 +1,5 @@
 import type { GameState, MapData, NationId, Unit } from './types.ts';
 
-export const FIRST_YEAR = 1901;
-
 export function initialState(map: MapData): GameState {
   const supplyCenters: Record<string, NationId> = {};
   for (const province of map.provinces) {
@@ -15,7 +13,7 @@ export function initialState(map: MapData): GameState {
     return unit;
   });
   return {
-    year: FIRST_YEAR,
+    year: map.firstYear,
     season: 'spring',
     phase: 'orders',
     units,

@@ -6,12 +6,13 @@ import {
   CompassRose,
   Frame,
   PencilArrow,
+  Scenery,
   TitlePlate,
   UnitToken,
   ink,
   margin,
-  paperCoast,
   paperLand,
+  provinceFill,
   seaColor,
   supplyStar,
 } from './BoardArt';
@@ -19,7 +20,8 @@ import {
 // The Map: one shape per Province from the Map's own drawing, then Supply Center markers,
 // Province names and Units on top. Nation colours come from the Map data.
 
-const zoomSteps = [1, 1.5, 2, 3, 4];
+// 0 fits the whole board in the window: a tall Map is taller than a desktop window at full width.
+const zoomSteps = [0, 1, 1.5, 2, 3, 4];
 const phoneQuery = '(max-width: 899px)';
 
 export function unitAnchor(art: MapArt, unit: Unit) {
@@ -123,11 +125,17 @@ export function Board({
   const color = new Map(map.nations.map((n) => [n.id, n.color]));
   const nationName = new Map(map.nations.map((n) => [n.id, n.name]));
   const provinces = new Map(map.provinces.map((p) => [p.id, p]));
-  const step = (by: number) =>
+  const scroller = useRef<HTMLDivElement>(null);
+  const step = (by: number) => {
+    // Where the board already fits at full width, step 0 would look the same as 1: skip it.
+    const fullHeight =
+      ((scroller.current?.clientWidth ?? 0) * (art.height + 2 * margin)) / (art.width + 2 * margin);
+    const first = fullHeight <= window.innerHeight * 0.75 ? 1 : 0;
     setZoom((z) => {
-      const i = zoomSteps.indexOf(z);
-      return zoomSteps[Math.min(zoomSteps.length - 1, Math.max(0, i + by))] ?? z;
+      const i = zoomSteps.indexOf(Math.max(first, z));
+      return zoomSteps[Math.min(zoomSteps.length - 1, Math.max(first, i + by))] ?? z;
     });
+  };
 
   return (
     <div className="board">
@@ -139,10 +147,10 @@ export function Board({
           +
         </button>
       </div>
-      <div className="board-scroll" tabIndex={0} role="region" aria-label="Map">
+      <div ref={scroller} className="board-scroll" tabIndex={0} role="region" aria-label="Map">
         <svg
           viewBox={`${-margin} ${-margin} ${art.width + 2 * margin} ${art.height + 2 * margin}`}
-          style={{ width: `${zoom * 100}%` }}
+          style={zoom ? { width: `${zoom * 100}%` } : { width: '100%', maxHeight: '75vh' }}
           role="img"
           aria-label={`${map.name} Map`}
           data-testid="board"
@@ -151,11 +159,7 @@ export function Board({
           <g>
             {map.provinces.map((p) => {
               const owner = state.supplyCenters[p.id];
-              const base = p.kind === 'sea' ? seaColor : p.kind === 'land' ? paperLand : paperCoast;
-              // Watercolour wash: the owner's colour thinned out over the paper.
-              const fill = owner
-                ? `color-mix(in srgb, ${color.get(owner) ?? '#888'} 45%, ${paperLand})`
-                : base;
+              const fill = provinceFill(p.kind, owner ? (color.get(owner) ?? '#888') : undefined);
               return (
                 <path
                   key={p.id}
@@ -184,6 +188,7 @@ export function Board({
                 <path key={p.id} d={art.shapes[p.id]} fill="url(#waves)" />
               ))}
           </g>
+          {art.scenery && <Scenery {...art.scenery} />}
           <rect
             x={0}
             y={0}

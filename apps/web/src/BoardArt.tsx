@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { ProvinceKind } from '@accords/engine';
 
 // The printed-board dressing around the Map drawing: frame, compass rose, title plate, and the
 // patterns for sea and paper. All of it is drawn here in code, original to The Accords (ADR 0004).
@@ -7,6 +8,11 @@ export const ink = '#2a2118';
 export const paperLand = '#f3ecd8';
 export const paperCoast = '#ece2c6';
 export const seaColor = '#a9bfcc';
+/** A Province's colour: bare paper or sea, or a Nation's colour thinned out like a watercolour wash. */
+export function provinceFill(kind: ProvinceKind, nationColor?: string) {
+  if (nationColor) return `color-mix(in srgb, ${nationColor} 45%, ${paperLand})`;
+  return kind === 'sea' ? seaColor : kind === 'land' ? paperLand : paperCoast;
+}
 /** Margin around the Map drawing taken by the frame, in the drawing's own units. */
 export const margin = 36;
 
@@ -192,6 +198,16 @@ export function TitlePlate({
       >
         {mapName.toUpperCase()}
       </text>
+    </g>
+  );
+}
+
+/** Mountains from the Map's drawing: not a Province, so nothing to tap. */
+export function Scenery({ ground, peaks }: { ground: string; peaks: string }) {
+  return (
+    <g pointerEvents="none" data-board-part="scenery" stroke={ink} strokeLinejoin="round">
+      <path d={ground} fill="#d6c8a2" strokeWidth={1.3} />
+      <path d={peaks} fill={paperLand} strokeWidth={1.3} strokeLinecap="round" />
     </g>
   );
 }

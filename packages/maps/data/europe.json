@@ -2,6 +2,7 @@
   "id": "europe",
   "art": "europe.svg",
   "name": "Europe",
+  "firstYear": 1901,
   "nations": [
     {
       "id": "england",
