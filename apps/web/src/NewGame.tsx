@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { catalogue } from '@accords/maps';
+import { artCatalogue, catalogue } from '@accords/maps';
+import type { MapArt } from '@accords/maps';
 import type { MapData } from '@accords/engine';
+import { ink, provinceFill } from './BoardArt';
 import type { NationAssignment } from './game-service';
 import { games } from './games';
 import { navigate } from './router';
@@ -31,9 +33,40 @@ function Length(props: { label: string; value: number; onChange: (n: number) => 
   );
 }
 
-export function NewGame({ maps = Object.values(catalogue) }: { maps?: MapData[] }) {
+/** The chosen Map's drawing, with each home Supply Center Province in its Nation's colour. */
+function MapPicture({ map, art }: { map: MapData; art: MapArt }) {
+  const color = new Map(map.nations.map((n) => [n.id, n.color]));
+  return (
+    <svg
+      viewBox={`0 0 ${art.width} ${art.height}`}
+      style={{ width: '100%', maxHeight: '18rem' }}
+      role="img"
+      aria-label={`Map of ${map.name}`}
+    >
+      {map.provinces.map((p) => (
+        <path
+          key={p.id}
+          d={art.shapes[p.id]}
+          fill={provinceFill(p.kind, p.home && color.get(p.home))}
+          stroke={ink}
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
+export function NewGame({
+  maps = Object.values(catalogue),
+  arts = artCatalogue,
+}: {
+  maps?: MapData[];
+  arts?: Record<string, MapArt>;
+}) {
   const [mapId, setMapId] = useState(maps[0]?.id ?? '');
   const map = maps.find((m) => m.id === mapId);
+  const art = arts[mapId];
   const [name, setName] = useState('');
   const [assignment, setAssignment] = useState<NationAssignment>('random');
   const [orders, setOrders] = useState(DAY);
@@ -85,6 +118,12 @@ export function NewGame({ maps = Object.values(catalogue) }: { maps?: MapData[] 
             ))}
           </select>
         </label>
+        {map && art && <MapPicture map={map} art={art} />}
+        {map && (
+          <p>
+            {map.nations.length} {map.nations.length === 1 ? 'Nation' : 'Nations'}
+          </p>
+        )}
         <Length label="Orders Phase length" value={orders} onChange={setOrders} />
         <Length label="Retreat Phase length" value={retreats} onChange={setRetreats} />
         <Length label="Adjustment Phase length" value={adjustments} onChange={setAdjustments} />

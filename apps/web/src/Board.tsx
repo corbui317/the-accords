@@ -10,8 +10,8 @@ import {
   UnitToken,
   ink,
   margin,
-  paperCoast,
   paperLand,
+  provinceFill,
   seaColor,
   supplyStar,
 } from './BoardArt';
@@ -151,11 +151,7 @@ export function Board({
           <g>
             {map.provinces.map((p) => {
               const owner = state.supplyCenters[p.id];
-              const base = p.kind === 'sea' ? seaColor : p.kind === 'land' ? paperLand : paperCoast;
-              // Watercolour wash: the owner's colour thinned out over the paper.
-              const fill = owner
-                ? `color-mix(in srgb, ${color.get(owner) ?? '#888'} 45%, ${paperLand})`
-                : base;
+              const fill = provinceFill(p.kind, owner ? (color.get(owner) ?? '#888') : undefined);
               return (
                 <path
                   key={p.id}
