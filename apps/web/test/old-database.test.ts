@@ -24,6 +24,7 @@ describe('a database made by the old migrations', () => {
   afterAll(async () => {
     await adminSql('drop database if exists old_migrations_check');
     await adminSql('drop database if exists new_migrations_check');
+    await adminSql('drop database if exists upgrade_check');
   });
 
   it('stops with the wipe message and changes nothing', async () => {
@@ -77,5 +78,34 @@ describe('a database made by the old migrations', () => {
     await adminSql('create database new_migrations_check');
     expect((await migrateIn('new_migrations_check')).stdout).toContain('baseline');
     expect((await migrateIn('new_migrations_check')).stdout).not.toContain('Applied');
+  });
+});
+
+describe('updating a database with a running Europe Game', () => {
+  const orrenmark = '20260208000000_orrenmark_map.sql';
+  const sql = (query: string) => adminSql(query, 'upgrade_check');
+  const europeGame = () =>
+    sql(`select to_jsonb(g) as game,
+      (select jsonb_agg(s order by s.nation) from public.seats s where s.game_id = g.id) as seats,
+      (select jsonb_agg(p) from public.phases p where p.game_id = g.id) as phases,
+      (select to_jsonb(m) from public.map_starts m where m.map_id = g.map_id) as start
+      from public.games g`);
+
+  it('adds Orrenmark and leaves the Game unchanged', async () => {
+    await adminSql('drop database if exists upgrade_check');
+    await adminSql('create database upgrade_check');
+    await migrateIn('upgrade_check');
+    // Back to how the database was before Orrenmark.
+    await sql(`delete from public.map_starts where map_id = 'orrenmark';
+      delete from public.accords_migrations where name = '${orrenmark}'`);
+    await sql(`insert into public.accounts (id, username)
+        values ('00000000-0000-0000-0000-000000000001', 'upgrader');
+      select set_config('accords.player_id', '00000000-0000-0000-0000-000000000001', false);
+      select public.start_game(public.create_game('Old Europe', '{}'))`);
+    const before = await europeGame();
+    expect(before).toMatchObject([{ game: { map_id: 'europe', status: 'active' } }]);
+
+    expect((await migrateIn('upgrade_check')).stdout).toContain(`Applied migration ${orrenmark}`);
+    expect(await europeGame()).toEqual(before);
   });
 });

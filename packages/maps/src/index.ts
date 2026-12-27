@@ -16,4 +16,7 @@ export const orrenmarkSvgText: string = orrenmarkSvg;
 export const orrenmarkArt = parseArt(orrenmarkSvg);
 
 /** The drawing of each Map in the catalogue, by Map id. */
-export const artCatalogue: Record<string, MapArt> = { europe: europeArt };
+export const artCatalogue: Record<string, MapArt> = {
+  europe: europeArt,
+  orrenmark: orrenmarkArt,
+};

@@ -7,8 +7,15 @@ const europe = catalogue.europe!;
 const other = { ...europe, id: 'other', name: 'Other' };
 
 describe('New Game Map picker', () => {
-  it('is fixed with one Map in the catalogue', () => {
-    expect(renderToStaticMarkup(<NewGame />)).toMatch(/<select disabled=""[^>]*>/);
+  it('offers Europe, chosen, and Orrenmark', () => {
+    const html = renderToStaticMarkup(<NewGame />);
+    expect(html).not.toContain('disabled=""');
+    expect(html).toContain('<option value="europe" selected="">Europe</option>');
+    expect(html).toContain('<option value="orrenmark">Orrenmark</option>');
+  });
+
+  it('is fixed with only one Map', () => {
+    expect(renderToStaticMarkup(<NewGame maps={[europe]} />)).toMatch(/<select disabled=""[^>]*>/);
   });
 
   it('lets the Host choose with two Maps', () => {
@@ -36,6 +43,14 @@ describe('New Game Map picture', () => {
     const html = renderToStaticMarkup(<NewGame />);
     expect(html).toContain('role="img" aria-label="Map of Europe"');
     expect(html).toContain('7 Nations');
+  });
+
+  it('shows Orrenmark with its drawing and Nations', () => {
+    const html = renderToStaticMarkup(<NewGame maps={[catalogue.orrenmark!]} />);
+    expect(html).toContain('role="img" aria-label="Map of Orrenmark"');
+    expect(html).toContain('viewBox="0 0 800 1000"');
+    expect(html).toContain('7 Nations');
+    expect(html).toContain('>Harrowmoor</label>');
   });
 
   it('follows the chosen Map, with home Supply Centers in their Nation colour', () => {

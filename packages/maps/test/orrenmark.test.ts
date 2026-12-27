@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialState, validateMap } from '@accords/engine';
-import { catalogue, orrenmark } from '../src/index.ts';
+import { artCatalogue, catalogue, orrenmark, orrenmarkArt } from '../src/index.ts';
 
 const { provinces, nations, startingUnits, armyAdjacency, fleetAdjacency } = orrenmark;
 const homes = provinces.filter((p) => p.home);
@@ -21,8 +21,10 @@ describe('Orrenmark Map', () => {
     expect(validateMap(orrenmark)).toEqual([]);
   });
 
-  it('stays out of the catalogue until it is approved', () => {
-    expect(catalogue[orrenmark.id]).toBeUndefined();
+  it('is in the catalogue with its drawing, after Europe, which stays the default', () => {
+    expect(Object.keys(catalogue)).toEqual(['europe', 'orrenmark']);
+    expect(catalogue.orrenmark).toBe(orrenmark);
+    expect(artCatalogue.orrenmark).toBe(orrenmarkArt);
   });
 
   it('starts in Year 1 with 7 Nations', () => {

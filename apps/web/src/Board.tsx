@@ -20,7 +20,8 @@ import {
 // The Map: one shape per Province from the Map's own drawing, then Supply Center markers,
 // Province names and Units on top. Nation colours come from the Map data.
 
-const zoomSteps = [1, 1.5, 2, 3, 4];
+// 0 fits the whole board in the window: a tall Map is taller than a desktop window at full width.
+const zoomSteps = [0, 1, 1.5, 2, 3, 4];
 const phoneQuery = '(max-width: 899px)';
 
 export function unitAnchor(art: MapArt, unit: Unit) {
@@ -143,7 +144,7 @@ export function Board({
       <div className="board-scroll" tabIndex={0} role="region" aria-label="Map">
         <svg
           viewBox={`${-margin} ${-margin} ${art.width + 2 * margin} ${art.height + 2 * margin}`}
-          style={{ width: `${zoom * 100}%` }}
+          style={zoom ? { width: `${zoom * 100}%` } : { width: '100%', maxHeight: '75vh' }}
           role="img"
           aria-label={`${map.name} Map`}
           data-testid="board"
