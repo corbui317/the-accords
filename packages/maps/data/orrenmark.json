@@ -148,7 +148,8 @@
     {
       "id": "bru",
       "name": "Brunhald",
-      "kind": "land"
+      "kind": "land",
+      "supplyCenter": true
     },
     {
       "id": "ulv",
@@ -176,14 +177,12 @@
     {
       "id": "sna",
       "name": "Snaithe",
-      "kind": "land",
-      "supplyCenter": true
+      "kind": "land"
     },
     {
       "id": "roo",
       "name": "Rooksby",
-      "kind": "coastal",
-      "supplyCenter": true
+      "kind": "coastal"
     },
     {
       "id": "cai",
@@ -198,12 +197,14 @@
     {
       "id": "skl",
       "name": "Skelby",
-      "kind": "coastal"
+      "kind": "coastal",
+      "supplyCenter": true
     },
     {
       "id": "fel",
       "name": "Fellgate",
-      "kind": "land"
+      "kind": "land",
+      "supplyCenter": true
     },
     {
       "id": "tre",
@@ -229,7 +230,8 @@
     {
       "id": "mis",
       "name": "Mistcombe",
-      "kind": "coastal"
+      "kind": "coastal",
+      "supplyCenter": true
     },
     {
       "id": "cra",
@@ -271,7 +273,8 @@
     {
       "id": "lon",
       "name": "Longbarrow",
-      "kind": "coastal"
+      "kind": "coastal",
+      "supplyCenter": true
     },
     {
       "id": "ash",
@@ -281,8 +284,7 @@
     {
       "id": "cre",
       "name": "Cressmoor",
-      "kind": "coastal",
-      "supplyCenter": true
+      "kind": "coastal"
     },
     {
       "id": "cro",
@@ -319,7 +321,8 @@
     {
       "id": "que",
       "name": "Quernby",
-      "kind": "coastal"
+      "kind": "coastal",
+      "supplyCenter": true
     },
     {
       "id": "wit",
@@ -329,20 +332,17 @@
     {
       "id": "haz",
       "name": "Hazelmere",
-      "kind": "land",
-      "supplyCenter": true
+      "kind": "land"
     },
     {
       "id": "app",
       "name": "Applegarth",
-      "kind": "land",
-      "supplyCenter": true
+      "kind": "land"
     },
     {
       "id": "fai",
       "name": "Fairstead",
-      "kind": "land",
-      "supplyCenter": true
+      "kind": "land"
     },
     {
       "id": "shf",
@@ -384,7 +384,8 @@
     {
       "id": "tes",
       "name": "Tessaro",
-      "kind": "land"
+      "kind": "land",
+      "supplyCenter": true
     },
     {
       "id": "mir",
@@ -421,8 +422,7 @@
     {
       "id": "bri",
       "name": "Brindle",
-      "kind": "land",
-      "supplyCenter": true
+      "kind": "land"
     },
     {
       "id": "tol",
@@ -1186,7 +1186,7 @@
     },
     {
       "nation": "caldwen",
-      "type": "army",
+      "type": "fleet",
       "province": "cad"
     },
     {
