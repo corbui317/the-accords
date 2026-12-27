@@ -32,6 +32,20 @@ test('the Operator resets a Player, who signs in with the temporary password and
   await page.reload();
   await page.getByRole('link', { name: 'Operator' }).click();
   await expect(page.getByRole('cell', { name: player, exact: true })).toBeVisible();
+
+  // An invite code is shown once, listed as unused, and can be revoked.
+  await page.getByRole('button', { name: 'Make an invite code' }).click();
+  await expect(page.getByTestId('invite-code')).toHaveText(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/);
+  const unused = page.getByRole('table', { name: 'Unused invite codes' });
+  // (Codes left by earlier runs are listed too: revoke them all.)
+  const revoke = unused.getByRole('button', { name: /^Revoke the invite/ });
+  await expect(revoke.first()).toBeVisible();
+  for (let left = await revoke.count(); left > 0; left--) {
+    await revoke.first().click();
+    await expect(revoke).toHaveCount(left - 1);
+  }
+  await expect(page.getByText('No unused invite codes.')).toBeVisible();
+
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: `Reset password for ${player}` }).click();
   const temporary = (await page.getByTestId('temporary-password').textContent()) ?? '';

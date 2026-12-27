@@ -40,6 +40,10 @@ _Avoid_: Admin, owner, creator
 The person who runs an Accords server for their friends and can reset any **Player**'s password. There is one at a time. Often a **Player** too, but a separate role from the **Host** of any **Game**.
 _Avoid_: Admin, hoster, server owner
 
+**Sign-up invite code**:
+A single-use code the **Operator** makes so one friend can create an account when the server is invite-only. It expires after 7 days. Not the link a **Host** sends to bring someone into a **Game**.
+_Avoid_: Join code
+
 ## Board
 
 **Map**:

@@ -20,8 +20,6 @@ services:
       # Optional: a mailto: or https: address push services may use to reach you (default
       # https://DOMAIN).
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
-      # Optional: new accounts need this code (tell your friends).
-      JOIN_CODE: ${JOIN_CODE:-}
       # Optional: "Sign in with Google". Make an OAuth client (Web application) in Google Cloud with
       # the redirect URI https://<your domain>/api/google/callback and set both.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

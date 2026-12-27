@@ -1,14 +1,15 @@
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { pool, transaction } from './db.ts';
+import { accountFailures, addressFailures, passwordChecks, ThrottledError } from './throttle.ts';
+import { AccountError, GuessError, InviteError } from './errors.ts';
+import { checkSetupCode, setupCodeNeeded, useSetupCode } from './setup-code.ts';
+import { checkInvite, inviteOnly, normalInvite, useInvite } from './invites.ts';
 import { codeStep, isTotpSecret } from './totp.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export class AccountError extends Error {}
-// A wrong password or join code: these count towards the sign-in throttle (see main.ts).
-export class GuessError extends AccountError {}
-export class JoinCodeError extends GuessError {}
+export { AccountError, GuessError, InviteError, SetupError } from './errors.ts';
 
 export type Account = { id: string; username: string; sessionVersion: number };
 
@@ -25,7 +26,7 @@ function normalUsername(username: unknown): string {
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const hash = await scryptAsync(password, salt, 64);
+  const hash = await passwordChecks.run(() => scryptAsync(password, salt, 64));
   return `scrypt:${salt.toString('base64')}:${hash.toString('base64')}`;
 }
 
@@ -33,32 +34,50 @@ export async function passwordMatches(password: string, stored: string | null): 
   const [, salt, hash] = (stored ?? '').split(':');
   if (!salt || !hash) return false;
   const expected = Buffer.from(hash, 'base64');
-  const actual = await scryptAsync(password, Buffer.from(salt, 'base64'), expected.length);
+  const actual = await passwordChecks.run(() =>
+    scryptAsync(password, Buffer.from(salt, 'base64'), expected.length),
+  );
   return timingSafeEqual(actual, expected);
 }
 
-// With JOIN_CODE set, a new account (by password or Google) needs it.
-function checkJoinCode(joinCode: unknown): void {
-  const expected = process.env.JOIN_CODE;
-  if (!expected) return;
-  if (!joinCode) throw new JoinCodeError('Enter the join code from the Operator');
-  const digest = (s: string) => createHash('sha256').update(s.trim()).digest();
-  if (!timingSafeEqual(digest(String(joinCode)), digest(expected))) {
-    throw new JoinCodeError('Wrong join code');
-  }
+// A well-formed hash of a password nobody knows. A sign-in for a name with no account checks
+// against it, so the answer takes as long either way and does not say which names exist.
+let dummyHash: Promise<string> | undefined;
+function unknownAccountHash(): Promise<string> {
+  dummyHash ??= hashPassword(randomBytes(18).toString('base64'));
+  dummyHash.catch(() => (dummyHash = undefined));
+  return dummyHash;
 }
 
+// With invite-only on, a new account (by password or Google) needs an invite code that works. The
+// code is only used up when the account is made (createAccount), so a sign-up that fails for any
+// other reason (a taken username) leaves it for the next try.
 export async function signUp(
   username: unknown,
   password: unknown,
-  joinCode?: unknown,
+  invite?: unknown,
+  setup?: unknown,
 ): Promise<Account> {
   const name = normalUsername(username);
   if (typeof password !== 'string' || password.length < 8) {
     throw new AccountError('A password is at least 8 characters');
   }
-  checkJoinCode(joinCode);
-  return createAccount(name, await hashPassword(password), null);
+  const code = await requireInvite(invite, setup);
+  return createAccount(name, await hashPassword(password), null, code, setup);
+}
+
+// What a new account must show: while no account exists, the setup code (checked again, and used
+// up, in the transaction that makes the account); after that, an invite code when invite-only is
+// on. Returns the normalised invite code to use up with the account, or null when none is needed.
+async function requireInvite(invite: unknown, setup: unknown): Promise<string | null> {
+  if (await setupCodeNeeded()) {
+    await checkSetupCode(setup);
+    return null;
+  }
+  if (!(await inviteOnly())) return null;
+  const code = normalInvite(invite);
+  await checkInvite(code);
+  return code;
 }
 
 // Every new account comes through here, so the first one on a server becomes the Operator.
@@ -66,12 +85,22 @@ async function createAccount(
   name: string,
   hash: string | null,
   googleSub: string | null,
+  invite: string | null,
+  setup: unknown = undefined,
 ): Promise<Account> {
   const client = await pool.connect();
   try {
     return await transaction(client, async () => {
       // One sign-up at a time, so exactly one first account becomes the Operator.
       await client.query('select pg_advisory_xact_lock(4344)');
+      // The first account uses the setup code up; a second one racing for it finds accounts.
+      const first = await setupCodeNeeded(client);
+      if (first) await checkSetupCode(setup, client);
+      // A sign-up that passed on the setup code but lost the race for the first account (or one
+      // made as invite-only was switched on) needs an invite like any other.
+      if (!first && invite === null && (await inviteOnly(client))) {
+        throw new InviteError('Enter an invite code from the Operator');
+      }
       const taken = await client.query('select 1 from public.accounts where username = $1', [name]);
       if (taken.rowCount) throw new AccountError('That username is taken');
       const { rows } = await client.query<{ id: string }>(
@@ -80,6 +109,10 @@ async function createAccount(
          returning id`,
         [name, hash, googleSub],
       );
+      // In the same transaction, so the code is used up exactly when the account exists, and
+      // two sign-ups racing for one code cannot both get an account.
+      if (invite !== null) await useInvite(client, invite, rows[0]!.id);
+      if (first) await useSetupCode(client);
       return { id: rows[0]!.id, username: name, sessionVersion: 0 };
     });
   } catch (e) {
@@ -96,11 +129,12 @@ async function createAccount(
 export async function googleAccount(
   sub: string,
   email: unknown,
-  joinCode: unknown,
+  invite: unknown,
+  setup?: unknown,
 ): Promise<Account & { codeNeeded: boolean }> {
   const existing = await googleLinked(sub);
   if (existing) return existing;
-  checkJoinCode(joinCode);
+  const code = await requireInvite(invite, setup);
   const base = (
     String(email ?? '')
       .split('@')[0]!
@@ -112,9 +146,9 @@ export async function googleAccount(
   for (let i = 0; i < 5; i++) {
     const name = i === 0 ? base : `${base}_${randomBytes(2).toString('hex')}`;
     try {
-      return { ...(await createAccount(name, null, sub)), codeNeeded: false };
+      return { ...(await createAccount(name, null, sub, code, setup)), codeNeeded: false };
     } catch (e) {
-      if (!(e instanceof AccountError)) throw e;
+      if (!(e instanceof AccountError) || e instanceof InviteError) throw e;
       // Two callbacks for one Google account racing: the other one made it.
       const made = await googleLinked(sub);
       if (made) return made;
@@ -160,12 +194,69 @@ export async function signInWithCode(accountId: string, code: unknown): Promise<
   return { id: accountId, username: row.username, sessionVersion: row.session_version };
 }
 
+// Runs a password check that counts against the key (an account) and the address from the moment
+// it starts, so checks sent side by side are all counted before any is answered. A wrong password
+// stays counted; a right one (or a busy server) is taken back, and a right one clears the account.
+async function countedPasswordCheck(
+  key: string,
+  address: string | null,
+  check: () => Promise<boolean>,
+): Promise<boolean> {
+  const wait = Math.max(
+    accountFailures.retryAfter(key),
+    address === null ? 0 : addressFailures.retryAfter(address),
+  );
+  if (wait) throw new ThrottledError(wait);
+  const counted = [
+    accountFailures.attempt(key),
+    ...(address === null ? [] : [addressFailures.attempt(address)]),
+  ];
+  let right: boolean;
+  try {
+    right = await check();
+  } catch (e) {
+    // A busy server is not a wrong password.
+    for (const attempt of counted) attempt.undo();
+    throw e;
+  }
+  if (right) {
+    for (const attempt of counted) attempt.undo();
+    accountFailures.clear(key);
+  }
+  return right;
+}
+
+// A Player's current password, asked for before something that would give a way in (adding or
+// removing a passkey). Counted like a sign-in, so a stolen session cannot guess it.
+export async function checkPasswordOf(
+  accountId: string,
+  password: unknown,
+  address: string | null,
+): Promise<void> {
+  const { rows } = await pool.query<{ password_hash: string | null }>(
+    'select password_hash from public.accounts where id = $1',
+    [accountId],
+  );
+  const hash = rows[0]?.password_hash;
+  if (!hash) throw new AccountError('This account has no password. Use a passkey');
+  const right = await countedPasswordCheck(`account:${accountId}`, address, async () =>
+    typeof password === 'string' ? passwordMatches(password, hash) : false,
+  );
+  if (!right) throw new GuessError('Wrong password');
+}
+
 // A Player with two-factor on must also send the code from their authenticator app; without one
-// they are told a code is needed (and get no session).
+// they are told a code is needed (and get no session). `address` is the throttle key of the
+// caller's address, or null when addresses are not counted.
+//
+// Wrong passwords pause the account (keyed by its id, or by the name as typed when no account has
+// it) and the address. A check counts when it starts and is taken back when the password is right,
+// so ten sent side by side get no more checks than ten sent one by one.
 export async function signIn(
   username: unknown,
   password: unknown,
   code: unknown,
+  address: string | null = null,
 ): Promise<Account | 'code needed'> {
   const name = String(username ?? '')
     .trim()
@@ -180,13 +271,18 @@ export async function signIn(
     [name],
   );
   const row = rows[0];
-  if (
-    !row ||
-    typeof password !== 'string' ||
-    !(await passwordMatches(password, row.password_hash))
-  ) {
-    throw new GuessError('Wrong username or password');
-  }
+  const key = row ? `account:${row.id}` : `name:${name}`;
+  const right = await countedPasswordCheck(key, address, async () => {
+    if (typeof password !== 'string') return false;
+    // An account with no password (Google only) is checked against the dummy hash too, so the
+    // time taken does not say which names are Google accounts.
+    const matches = await passwordMatches(
+      password,
+      row?.password_hash ?? (await unknownAccountHash()),
+    );
+    return Boolean(row?.password_hash) && matches;
+  });
+  if (!right || !row) throw new GuessError('Wrong username or password');
   if (row.totp_secret) {
     if (code === undefined || code === '') return 'code needed';
     await useCode(row.id, row.totp_secret, code);
@@ -266,17 +362,25 @@ export async function endSessions(accountId: string, version: number): Promise<v
   );
 }
 
-// Sets a temporary password, clears two-factor, ends the Player's sessions and makes them choose
-// a new password at their next sign-in. Returns the temporary password, to be shown once.
+// Sets a temporary password, clears two-factor and passkeys, ends the Player's sessions and makes
+// them choose a new password at their next sign-in. Passkeys go too, so whoever added one with a
+// stolen password cannot sign back in after the reset. Returns the temporary password, to be
+// shown once.
 export async function resetPassword(username: unknown): Promise<string> {
   const temporary = randomBytes(9).toString('base64url');
-  const { rowCount } = await pool.query(
-    `update public.accounts set password_hash = $2, totp_secret = null, totp_last_step = null,
-       must_change_password = true, session_version = session_version + 1
-     where username = $1`,
+  const { rows } = await pool.query<{ n: string }>(
+    `with reset as (
+       update public.accounts set password_hash = $2, totp_secret = null, totp_last_step = null,
+         must_change_password = true, session_version = session_version + 1
+       where username = $1
+       returning id
+     ), gone as (
+       delete from public.passkeys p using reset where p.account_id = reset.id
+     )
+     select count(*) as n from reset`,
     [String(username ?? '').toLowerCase(), await hashPassword(temporary)],
   );
-  if (!rowCount) throw new AccountError('No Player has that username');
+  if (!Number(rows[0]!.n)) throw new AccountError('No Player has that username');
   return temporary;
 }
 
@@ -324,7 +428,12 @@ export async function choosePassword(accountId: string, password: unknown): Prom
 
 // The session cookie: the account id, its session version and when it was issued, signed with the
 // server's secret. A password reset bumps the version, which ends every earlier session.
+// On HTTPS the cookie is `__Host-accords_session`, which the browser accepts only from this exact
+// host (Secure, Path=/, no Domain), so another site on the same parent domain cannot plant one.
+// Over plain HTTP, which cannot hold a __Host- cookie, it stays `accords_session`. Both names are
+// read, so nobody is signed out when the name changes.
 export const sessionCookie = 'accords_session';
+export const hostSessionCookie = '__Host-accords_session';
 const sessionDays = 365;
 
 export function sessionToken(secret: string, account: Account): string {
@@ -351,12 +460,28 @@ export function sessionAccount(
   return Date.now() - iat < sessionDays * 86_400_000 ? { id: sub, version: v ?? 0 } : null;
 }
 
-export function sessionCookieHeader(token: string, secure: boolean): string {
-  return `${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${sessionDays * 86_400}${secure ? '; Secure' : ''}`;
+// The Set-Cookie headers that sign a Player in. On HTTPS they also clear the old name.
+export function sessionCookieHeaders(token: string, secure: boolean): string[] {
+  const maxAge = sessionDays * 86_400;
+  if (!secure) {
+    return [`${sessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`];
+  }
+  return [
+    `${hostSessionCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}; Secure`,
+    clearedOldSessionCookie,
+  ];
 }
 
-export function clearedSessionCookieHeader(): string {
-  return `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+const clearedOldSessionCookie = `${sessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+
+// The Set-Cookie headers that sign a Player out: both names on HTTPS.
+export function clearedSessionCookieHeaders(secure: boolean): string[] {
+  return secure
+    ? [
+        `${hostSessionCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+        clearedOldSessionCookie,
+      ]
+    : [clearedOldSessionCookie];
 }
 
 // A short-lived signed value for a cookie (the Google sign-in's state), or null if tampered or old.

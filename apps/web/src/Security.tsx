@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import type { Me } from './api';
+import { Passkeys } from './Passkeys';
 
-// Optional two-factor: add an authenticator app (scan or type its secret, confirm with a code) or
+// Optional two-factor and passkeys. Two-factor: add an authenticator app (scan or type its secret, confirm with a code) or
 // remove it (with a current code from it).
 export function Security({ me, onChange }: { me: Me; onChange: (me: Me) => void }) {
   const [adding, setAdding] = useState<{ secret: string; uri: string } | null>(null);
@@ -97,6 +98,7 @@ export function Security({ me, onChange }: { me: Me; onChange: (me: Me) => void 
         </>
       )}
       {error && <p role="alert">{error}</p>}
+      <Passkeys hasPassword={me.hasPassword} />
     </section>
   );
 }

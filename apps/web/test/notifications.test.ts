@@ -214,6 +214,59 @@ describe('who can see subscriptions', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses addresses on the server’s own network', async () => {
+    const ada = await newPlayer('Ada');
+    const sub = await subscribe(ada);
+    for (const endpoint of [
+      'https://127.0.0.1/send',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://10.0.0.5/send',
+      'https://100.64.0.9/send',
+      'https://192.168.1.2:8443/send',
+      'https://[::1]/send',
+      'https://[::ffff:127.0.0.1]/send',
+      'https://[::ffff:7f00:1]/send',
+      'https://2130706433/send',
+      'https://0x7f.1/send',
+      'https://localhost/send',
+      'https://metadata.google.internal/send',
+    ]) {
+      await expect(
+        ada.service.savePushSubscription({ ...sub, endpoint }),
+        endpoint,
+      ).rejects.toThrow(/public internet|push address/);
+    }
+    await expect(
+      ada.service.savePushSubscription({ ...sub, endpoint: 'https://a@b.test/x' }),
+    ).rejects.toThrow(/push address/);
+    expect(await ada.service.listPushSubscriptions()).toHaveLength(1);
+  });
+
+  it('keeps at most 20 subscriptions per Player', async () => {
+    const ada = await newPlayer('Ada');
+    const first = await subscribe(ada);
+    for (let i = 1; i < 20; i++) {
+      await ada.service.savePushSubscription({
+        ...first,
+        endpoint: `https://push.example.test/device-${i}-${Math.random().toString(36).slice(2)}`,
+      });
+    }
+    expect(await ada.service.listPushSubscriptions()).toHaveLength(20);
+    await expect(
+      ada.service.savePushSubscription({ ...first, endpoint: 'https://push.example.test/21st' }),
+    ).rejects.toThrow(/at most 20 devices/);
+    // Saving a device that is already there again is not a 21st.
+    await ada.service.savePushSubscription(first);
+    expect(await ada.service.listPushSubscriptions()).toHaveLength(20);
+    // Turning one off makes room.
+    await ada.service.removePushSubscription(first.endpoint);
+    await ada.service.savePushSubscription({
+      ...first,
+      endpoint: 'https://push.example.test/21st',
+    });
+    expect(await ada.service.listPushSubscriptions()).toHaveLength(20);
+  });
+
   it('keeps the notification machinery out of Players’ reach', async () => {
     const ada = await newPlayer('Ada');
     await expect(ada.call('POST', 'rpc/notification_candidates', {})).rejects.toThrow(

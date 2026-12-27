@@ -7,6 +7,7 @@ export type Me = {
   twoFactor: boolean;
   operator: boolean;
   mustChangePassword: boolean;
+  hasPassword: boolean;
 };
 
 /** An error from the app server; a refused save carries a reason per failing Order. */
