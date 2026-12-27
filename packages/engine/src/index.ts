@@ -5,6 +5,7 @@ import type { GameState, MapData, NationId } from './types.ts';
 export * from './types.ts';
 export { formatOrder, parseOrder, OrderParseError } from './notation.ts';
 export { initialState } from './state.ts';
+export { formatDate } from './date.ts';
 export { adjudicate } from './adjudicate.ts';
 export { legalBuilds, legalOrders } from './legal.ts';
 export { adjustment, checkOrders, legalFor, orderableUnits, unitKeyOf } from './intake.ts';

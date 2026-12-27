@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { pool, serverSecret } from './db.ts';
 import { catalogue } from '@accords/maps/data';
-import { pendingNations, type GameState } from '@accords/engine';
+import { formatDate, pendingNations, type GameState, type Season } from '@accords/engine';
 import { mapLimit } from './throttle.ts';
 import { sendWebPush, vapidPublicKey } from './webpush.ts';
 import type { Vapid } from './webpush.ts';
@@ -39,7 +39,7 @@ type Candidate = {
   nation: string;
   user_id: string;
   phase_kind: string;
-  season: string;
+  season: Season;
   year: number;
   deadline: string;
   state_before: GameState;
@@ -47,10 +47,8 @@ type Candidate = {
 };
 type Sub = { endpoint: string; p256dh: string; auth: string };
 
-const seasonName: Record<string, string> = { spring: 'Spring', autumn: 'Autumn', winter: 'Winter' };
-
 function message(c: Candidate, now: number) {
-  const phase = `${seasonName[c.season] ?? c.season} ${c.year}, ${c.phase_kind} Phase`;
+  const phase = `${formatDate(c.season, c.year)}, ${c.phase_kind} Phase`;
   const minutes = Math.max(1, Math.round((new Date(c.deadline).getTime() - now) / 60_000));
   const left =
     minutes >= 90

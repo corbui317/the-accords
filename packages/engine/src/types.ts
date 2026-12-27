@@ -40,6 +40,8 @@ export interface StartingUnit {
 export interface MapData {
   id: string;
   name: string;
+  /** The year a Game on this Map starts in. */
+  firstYear: number;
   nations: NationData[];
   provinces: ProvinceData[];
   armyAdjacency: Record<ProvinceId, ProvinceId[]>;

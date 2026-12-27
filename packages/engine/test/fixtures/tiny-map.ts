@@ -10,6 +10,7 @@ import type { MapData } from '../../src/index.ts';
 export const tinyMap: MapData = {
   id: 'tiny',
   name: 'Tinyland',
+  firstYear: 1901,
   nations: [
     { id: 'red', name: 'Red', color: '#c00' },
     { id: 'blue', name: 'Blue', color: '#00c' },

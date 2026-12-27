@@ -24,7 +24,11 @@ const { results, nextState } = adjudicate(europe, state, orders);
 
 ### `initialState(map): GameState`
 
-Spring of 1901 with each Nation's starting Units and home Supply Centers.
+Spring of the Map's `firstYear` with each Nation's starting Units and home Supply Centers.
+
+### `formatDate(season, year): string`
+
+The date a Player reads: "Spring 1901", or "Spring, Year 1" for a year below 1000.
 
 ### `adjudicate(map, state, orders): { results, nextState }`
 
@@ -95,7 +99,7 @@ build A par              Build                    build F stp/sc
 
 ## Data
 
-- `MapData`: a Map is one JSON-friendly object: Nations, Provinces (kind, Supply Center flag,
+- `MapData`: a Map is one JSON-friendly object: first year, Nations, Provinces (kind, Supply Center flag,
   home, coasts), Army adjacency, Fleet adjacency (per coast: `"spa/nc"`), starting Units and an
   optional art reference.
 - `GameState`: year, season, phase, Units, Supply Center owners, dislodged Units, standoffs,
