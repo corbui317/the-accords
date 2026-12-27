@@ -1,0 +1,1273 @@
+{
+  "id": "orrenmark",
+  "art": "orrenmark.svg",
+  "name": "Orrenmark",
+  "firstYear": 1,
+  "nations": [
+    {
+      "id": "norrholt",
+      "name": "Norrholt",
+      "color": "#7fb3dc"
+    },
+    {
+      "id": "caldwen",
+      "name": "Caldwen",
+      "color": "#3f9a6d"
+    },
+    {
+      "id": "skerrow",
+      "name": "Skerrow",
+      "color": "#2a4d8f"
+    },
+    {
+      "id": "harrowmoor",
+      "name": "Harrowmoor",
+      "color": "#4b4b4b"
+    },
+    {
+      "id": "aldermoor",
+      "name": "Aldermoor",
+      "color": "#e0a526"
+    },
+    {
+      "id": "solvane",
+      "name": "Solvane",
+      "color": "#b8432f"
+    },
+    {
+      "id": "merrovar",
+      "name": "Merrovar",
+      "color": "#a8567a"
+    }
+  ],
+  "provinces": [
+    {
+      "id": "hoa",
+      "name": "Hoar Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "auk",
+      "name": "Auk Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "ful",
+      "name": "Fulmar Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "ter",
+      "name": "Tern Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "kit",
+      "name": "Kittiwake Sound",
+      "kind": "sea"
+    },
+    {
+      "id": "cor",
+      "name": "Cormorant Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "gan",
+      "name": "Gannet Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "ves",
+      "name": "Vesper Ocean",
+      "kind": "sea"
+    },
+    {
+      "id": "amb",
+      "name": "Amber Gulf",
+      "kind": "sea"
+    },
+    {
+      "id": "lan",
+      "name": "Lantern Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "saf",
+      "name": "Saffron Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "mor",
+      "name": "Morning Ocean",
+      "kind": "sea"
+    },
+    {
+      "id": "daw",
+      "name": "Dawn Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "gul",
+      "name": "Gull Strait",
+      "kind": "sea"
+    },
+    {
+      "id": "sti",
+      "name": "Stillwater",
+      "kind": "sea"
+    },
+    {
+      "id": "wen",
+      "name": "Broad Wend",
+      "kind": "sea"
+    },
+    {
+      "id": "she",
+      "name": "Shearwater Bay",
+      "kind": "sea"
+    },
+    {
+      "id": "pet",
+      "name": "Petrel Sea",
+      "kind": "sea"
+    },
+    {
+      "id": "ise",
+      "name": "Isenvik",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "norrholt"
+    },
+    {
+      "id": "kal",
+      "name": "Kaldvik",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "norrholt"
+    },
+    {
+      "id": "bru",
+      "name": "Brunhald",
+      "kind": "land"
+    },
+    {
+      "id": "ulv",
+      "name": "Ulvstead",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "norrholt"
+    },
+    {
+      "id": "dra",
+      "name": "Drangfell",
+      "kind": "coastal"
+    },
+    {
+      "id": "myr",
+      "name": "Myrkdal",
+      "kind": "land"
+    },
+    {
+      "id": "esk",
+      "name": "Eskmere",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "sna",
+      "name": "Snaithe",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "roo",
+      "name": "Rooksby",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "cai",
+      "name": "Cairnwick",
+      "kind": "coastal"
+    },
+    {
+      "id": "var",
+      "name": "Varnwick",
+      "kind": "coastal"
+    },
+    {
+      "id": "skl",
+      "name": "Skelby",
+      "kind": "coastal"
+    },
+    {
+      "id": "fel",
+      "name": "Fellgate",
+      "kind": "land"
+    },
+    {
+      "id": "tre",
+      "name": "Tregarrow",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "caldwen"
+    },
+    {
+      "id": "cad",
+      "name": "Cadmoor",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "caldwen"
+    },
+    {
+      "id": "pva",
+      "name": "Penvarra",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "caldwen"
+    },
+    {
+      "id": "mis",
+      "name": "Mistcombe",
+      "kind": "coastal"
+    },
+    {
+      "id": "cra",
+      "name": "Cragmere",
+      "kind": "land"
+    },
+    {
+      "id": "dun",
+      "name": "Dunmorra",
+      "kind": "land"
+    },
+    {
+      "id": "haw",
+      "name": "Hawkholt",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "eld",
+      "name": "Elderstow",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "harrowmoor"
+    },
+    {
+      "id": "kin",
+      "name": "Kingsfold",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "harrowmoor"
+    },
+    {
+      "id": "mar",
+      "name": "Marrowby",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "harrowmoor"
+    },
+    {
+      "id": "lon",
+      "name": "Longbarrow",
+      "kind": "coastal"
+    },
+    {
+      "id": "ash",
+      "name": "Ashlade",
+      "kind": "land"
+    },
+    {
+      "id": "cre",
+      "name": "Cressmoor",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "cro",
+      "name": "Crowmarket",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "wcr",
+      "name": "Wendcross",
+      "kind": "land"
+    },
+    {
+      "id": "whe",
+      "name": "Wheatcombe",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "aldermoor"
+    },
+    {
+      "id": "oxe",
+      "name": "Oxenholt",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "aldermoor"
+    },
+    {
+      "id": "byr",
+      "name": "Byrewell",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "aldermoor"
+    },
+    {
+      "id": "que",
+      "name": "Quernby",
+      "kind": "coastal"
+    },
+    {
+      "id": "wit",
+      "name": "Withyfen",
+      "kind": "coastal"
+    },
+    {
+      "id": "haz",
+      "name": "Hazelmere",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "app",
+      "name": "Applegarth",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "fai",
+      "name": "Fairstead",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "shf",
+      "name": "Sheafield",
+      "kind": "land"
+    },
+    {
+      "id": "val",
+      "name": "Valcaro",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "solvane"
+    },
+    {
+      "id": "ori",
+      "name": "Orisse",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "solvane"
+    },
+    {
+      "id": "csp",
+      "name": "Caspellan",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "solvane"
+    },
+    {
+      "id": "pom",
+      "name": "Pomaret",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "mrm",
+      "name": "Marram",
+      "kind": "coastal"
+    },
+    {
+      "id": "tes",
+      "name": "Tessaro",
+      "kind": "land"
+    },
+    {
+      "id": "mir",
+      "name": "Miravel",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "sor",
+      "name": "Sorvento",
+      "kind": "coastal"
+    },
+    {
+      "id": "qui",
+      "name": "Quillport",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "merrovar"
+    },
+    {
+      "id": "sal",
+      "name": "Saltry",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "merrovar"
+    },
+    {
+      "id": "lsk",
+      "name": "Lisk",
+      "kind": "land",
+      "supplyCenter": true,
+      "home": "merrovar"
+    },
+    {
+      "id": "bri",
+      "name": "Brindle",
+      "kind": "land",
+      "supplyCenter": true
+    },
+    {
+      "id": "tol",
+      "name": "Tollmarch",
+      "kind": "coastal",
+      "supplyCenter": true
+    },
+    {
+      "id": "cvn",
+      "name": "Corvina",
+      "kind": "coastal"
+    },
+    {
+      "id": "fer",
+      "name": "Ferrow",
+      "kind": "land"
+    },
+    {
+      "id": "ost",
+      "name": "Ostrey",
+      "kind": "land"
+    },
+    {
+      "id": "ste",
+      "name": "Stennick",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "skerrow"
+    },
+    {
+      "id": "kel",
+      "name": "Kelsay",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "skerrow"
+    },
+    {
+      "id": "quo",
+      "name": "Quoyne",
+      "kind": "coastal",
+      "supplyCenter": true,
+      "home": "skerrow"
+    },
+    {
+      "id": "far",
+      "name": "Farrin",
+      "kind": "coastal",
+      "supplyCenter": true
+    }
+  ],
+  "armyAdjacency": {
+    "dra": [
+      "esk",
+      "kal",
+      "myr",
+      "roo"
+    ],
+    "esk": [
+      "cai",
+      "dra",
+      "roo"
+    ],
+    "kal": [
+      "bru",
+      "dra",
+      "myr",
+      "ulv"
+    ],
+    "ulv": [
+      "bru",
+      "ise",
+      "kal",
+      "sna"
+    ],
+    "ise": [
+      "sna",
+      "ulv",
+      "var"
+    ],
+    "myr": [
+      "bru",
+      "cre",
+      "dra",
+      "eld",
+      "kal",
+      "lon",
+      "roo"
+    ],
+    "bru": [
+      "eld",
+      "fel",
+      "kal",
+      "myr",
+      "sna",
+      "ulv"
+    ],
+    "roo": [
+      "cai",
+      "cre",
+      "dra",
+      "esk",
+      "myr"
+    ],
+    "cai": [
+      "esk",
+      "roo"
+    ],
+    "var": [
+      "ise",
+      "skl",
+      "sna"
+    ],
+    "cre": [
+      "lon",
+      "myr",
+      "roo"
+    ],
+    "sna": [
+      "bru",
+      "cad",
+      "fel",
+      "ise",
+      "skl",
+      "ulv",
+      "var"
+    ],
+    "eld": [
+      "bru",
+      "kin",
+      "lon",
+      "myr"
+    ],
+    "fel": [
+      "bru",
+      "cad",
+      "cra",
+      "sna"
+    ],
+    "skl": [
+      "cad",
+      "sna",
+      "var"
+    ],
+    "lon": [
+      "cre",
+      "eld",
+      "kin",
+      "myr"
+    ],
+    "cad": [
+      "cra",
+      "fel",
+      "mis",
+      "skl",
+      "sna",
+      "tre"
+    ],
+    "tre": [
+      "cad",
+      "mis"
+    ],
+    "kin": [
+      "eld",
+      "lon",
+      "mar"
+    ],
+    "cra": [
+      "cad",
+      "dun",
+      "fel",
+      "haw",
+      "mis"
+    ],
+    "ste": [
+      "kel"
+    ],
+    "kel": [
+      "ste"
+    ],
+    "mis": [
+      "cad",
+      "cra",
+      "dun",
+      "pva",
+      "tre"
+    ],
+    "mar": [
+      "ash",
+      "cro",
+      "haw",
+      "kin",
+      "wcr"
+    ],
+    "cro": [
+      "bri",
+      "mar",
+      "tol",
+      "wcr"
+    ],
+    "pva": [
+      "dun",
+      "mis",
+      "que"
+    ],
+    "dun": [
+      "cra",
+      "haw",
+      "mis",
+      "oxe",
+      "pva",
+      "que"
+    ],
+    "wcr": [
+      "ash",
+      "bri",
+      "cro",
+      "mar"
+    ],
+    "haw": [
+      "ash",
+      "cra",
+      "dun",
+      "haz",
+      "mar",
+      "oxe"
+    ],
+    "ash": [
+      "bri",
+      "fai",
+      "haw",
+      "haz",
+      "mar",
+      "wcr"
+    ],
+    "tol": [
+      "bri",
+      "cro",
+      "lsk",
+      "sal"
+    ],
+    "que": [
+      "dun",
+      "oxe",
+      "pva",
+      "whe"
+    ],
+    "oxe": [
+      "byr",
+      "dun",
+      "haw",
+      "haz",
+      "que",
+      "shf",
+      "whe"
+    ],
+    "bri": [
+      "ash",
+      "cro",
+      "fai",
+      "fer",
+      "lsk",
+      "ost",
+      "tol",
+      "wcr"
+    ],
+    "lsk": [
+      "bri",
+      "ost",
+      "qui",
+      "sal",
+      "tol"
+    ],
+    "haz": [
+      "app",
+      "ash",
+      "fai",
+      "haw",
+      "oxe",
+      "shf"
+    ],
+    "fai": [
+      "app",
+      "ash",
+      "bri",
+      "fer",
+      "haz",
+      "mir"
+    ],
+    "ost": [
+      "bri",
+      "fer",
+      "lsk",
+      "qui"
+    ],
+    "sal": [
+      "cvn",
+      "lsk",
+      "qui",
+      "tol"
+    ],
+    "whe": [
+      "byr",
+      "oxe",
+      "que",
+      "wit"
+    ],
+    "shf": [
+      "app",
+      "byr",
+      "haz",
+      "oxe",
+      "pom"
+    ],
+    "byr": [
+      "oxe",
+      "pom",
+      "shf",
+      "whe",
+      "wit"
+    ],
+    "fer": [
+      "bri",
+      "fai",
+      "mir",
+      "ost",
+      "qui",
+      "sor",
+      "tes"
+    ],
+    "app": [
+      "fai",
+      "haz",
+      "mir",
+      "ori",
+      "pom",
+      "shf"
+    ],
+    "mir": [
+      "app",
+      "fai",
+      "fer",
+      "ori",
+      "tes"
+    ],
+    "wit": [
+      "byr",
+      "pom",
+      "whe"
+    ],
+    "qui": [
+      "cvn",
+      "fer",
+      "lsk",
+      "ost",
+      "sal",
+      "sor"
+    ],
+    "tes": [
+      "csp",
+      "fer",
+      "mir",
+      "ori",
+      "sor"
+    ],
+    "pom": [
+      "app",
+      "byr",
+      "mrm",
+      "ori",
+      "shf",
+      "val",
+      "wit"
+    ],
+    "cvn": [
+      "qui",
+      "sal"
+    ],
+    "sor": [
+      "csp",
+      "fer",
+      "qui",
+      "tes"
+    ],
+    "ori": [
+      "app",
+      "csp",
+      "mir",
+      "mrm",
+      "pom",
+      "tes"
+    ],
+    "mrm": [
+      "ori",
+      "pom",
+      "val"
+    ],
+    "val": [
+      "mrm",
+      "pom"
+    ],
+    "csp": [
+      "ori",
+      "sor",
+      "tes"
+    ]
+  },
+  "fleetAdjacency": {
+    "hoa": [
+      "auk",
+      "cor",
+      "ise",
+      "ulv",
+      "var"
+    ],
+    "auk": [
+      "dra",
+      "ful",
+      "hoa",
+      "kal",
+      "ulv"
+    ],
+    "ful": [
+      "auk",
+      "dra",
+      "esk",
+      "kit",
+      "ter"
+    ],
+    "ter": [
+      "far",
+      "ful",
+      "kit"
+    ],
+    "dra": [
+      "auk",
+      "esk",
+      "ful",
+      "kal"
+    ],
+    "esk": [
+      "cai",
+      "dra",
+      "ful",
+      "kit"
+    ],
+    "kal": [
+      "auk",
+      "dra",
+      "ulv"
+    ],
+    "ulv": [
+      "auk",
+      "hoa",
+      "ise",
+      "kal"
+    ],
+    "kit": [
+      "cai",
+      "daw",
+      "esk",
+      "far",
+      "ful",
+      "gul",
+      "ste",
+      "ter",
+      "wen"
+    ],
+    "ise": [
+      "hoa",
+      "ulv",
+      "var"
+    ],
+    "far": [
+      "kit",
+      "ter"
+    ],
+    "cai": [
+      "esk",
+      "kit",
+      "roo",
+      "wen"
+    ],
+    "var": [
+      "cor",
+      "hoa",
+      "ise",
+      "skl"
+    ],
+    "roo": [
+      "cai",
+      "cre",
+      "wen"
+    ],
+    "cor": [
+      "cad",
+      "gan",
+      "hoa",
+      "skl",
+      "tre",
+      "var"
+    ],
+    "cre": [
+      "lon",
+      "roo",
+      "wen"
+    ],
+    "daw": [
+      "gul",
+      "kel",
+      "kit",
+      "mor",
+      "quo",
+      "ste"
+    ],
+    "skl": [
+      "cad",
+      "cor",
+      "var"
+    ],
+    "lon": [
+      "cre",
+      "kin",
+      "sti",
+      "wen"
+    ],
+    "wen": [
+      "cai",
+      "cre",
+      "gul",
+      "kit",
+      "lon",
+      "roo",
+      "she",
+      "sti"
+    ],
+    "ste": [
+      "daw",
+      "gul",
+      "kel",
+      "kit"
+    ],
+    "cad": [
+      "cor",
+      "skl",
+      "tre"
+    ],
+    "gul": [
+      "daw",
+      "kel",
+      "kit",
+      "quo",
+      "she",
+      "ste",
+      "wen"
+    ],
+    "tre": [
+      "cad",
+      "cor",
+      "gan",
+      "mis"
+    ],
+    "sti": [
+      "cro",
+      "kin",
+      "lon",
+      "mar",
+      "she",
+      "wen"
+    ],
+    "kin": [
+      "lon",
+      "mar",
+      "sti"
+    ],
+    "kel": [
+      "daw",
+      "gul",
+      "ste"
+    ],
+    "gan": [
+      "cor",
+      "mis",
+      "pva",
+      "que",
+      "tre",
+      "ves",
+      "whe"
+    ],
+    "mis": [
+      "gan",
+      "pva",
+      "tre"
+    ],
+    "mar": [
+      "cro",
+      "kin",
+      "sti"
+    ],
+    "she": [
+      "cro",
+      "gul",
+      "mor",
+      "quo",
+      "sti",
+      "tol",
+      "wen"
+    ],
+    "cro": [
+      "mar",
+      "she",
+      "sti",
+      "tol"
+    ],
+    "pva": [
+      "gan",
+      "mis",
+      "que"
+    ],
+    "quo": [
+      "daw",
+      "gul",
+      "mor",
+      "she"
+    ],
+    "mor": [
+      "daw",
+      "quo",
+      "saf",
+      "sal",
+      "she",
+      "tol"
+    ],
+    "tol": [
+      "cro",
+      "mor",
+      "sal",
+      "she"
+    ],
+    "que": [
+      "gan",
+      "pva",
+      "whe"
+    ],
+    "sal": [
+      "cvn",
+      "mor",
+      "saf",
+      "tol"
+    ],
+    "whe": [
+      "gan",
+      "que",
+      "ves",
+      "wit"
+    ],
+    "ves": [
+      "amb",
+      "gan",
+      "pom",
+      "val",
+      "whe",
+      "wit"
+    ],
+    "saf": [
+      "cvn",
+      "lan",
+      "mor",
+      "sal"
+    ],
+    "wit": [
+      "pom",
+      "ves",
+      "whe"
+    ],
+    "cvn": [
+      "lan",
+      "qui",
+      "saf",
+      "sal"
+    ],
+    "qui": [
+      "cvn",
+      "lan",
+      "sor"
+    ],
+    "pom": [
+      "val",
+      "ves",
+      "wit"
+    ],
+    "sor": [
+      "csp",
+      "lan",
+      "pet",
+      "qui"
+    ],
+    "ori": [
+      "csp",
+      "mrm",
+      "pet"
+    ],
+    "mrm": [
+      "amb",
+      "ori",
+      "pet",
+      "val"
+    ],
+    "lan": [
+      "cvn",
+      "pet",
+      "qui",
+      "saf",
+      "sor"
+    ],
+    "val": [
+      "amb",
+      "mrm",
+      "pom",
+      "ves"
+    ],
+    "pet": [
+      "amb",
+      "csp",
+      "lan",
+      "mrm",
+      "ori",
+      "sor"
+    ],
+    "csp": [
+      "ori",
+      "pet",
+      "sor"
+    ],
+    "amb": [
+      "mrm",
+      "pet",
+      "val",
+      "ves"
+    ]
+  },
+  "startingUnits": [
+    {
+      "nation": "norrholt",
+      "type": "fleet",
+      "province": "ise"
+    },
+    {
+      "nation": "norrholt",
+      "type": "fleet",
+      "province": "kal"
+    },
+    {
+      "nation": "norrholt",
+      "type": "army",
+      "province": "ulv"
+    },
+    {
+      "nation": "caldwen",
+      "type": "fleet",
+      "province": "tre"
+    },
+    {
+      "nation": "caldwen",
+      "type": "army",
+      "province": "cad"
+    },
+    {
+      "nation": "caldwen",
+      "type": "army",
+      "province": "pva"
+    },
+    {
+      "nation": "harrowmoor",
+      "type": "army",
+      "province": "eld"
+    },
+    {
+      "nation": "harrowmoor",
+      "type": "army",
+      "province": "kin"
+    },
+    {
+      "nation": "harrowmoor",
+      "type": "fleet",
+      "province": "mar"
+    },
+    {
+      "nation": "aldermoor",
+      "type": "fleet",
+      "province": "whe"
+    },
+    {
+      "nation": "aldermoor",
+      "type": "army",
+      "province": "oxe"
+    },
+    {
+      "nation": "aldermoor",
+      "type": "army",
+      "province": "byr"
+    },
+    {
+      "nation": "solvane",
+      "type": "fleet",
+      "province": "val"
+    },
+    {
+      "nation": "solvane",
+      "type": "army",
+      "province": "ori"
+    },
+    {
+      "nation": "solvane",
+      "type": "fleet",
+      "province": "csp"
+    },
+    {
+      "nation": "merrovar",
+      "type": "fleet",
+      "province": "qui"
+    },
+    {
+      "nation": "merrovar",
+      "type": "fleet",
+      "province": "sal"
+    },
+    {
+      "nation": "merrovar",
+      "type": "army",
+      "province": "lsk"
+    },
+    {
+      "nation": "skerrow",
+      "type": "fleet",
+      "province": "ste"
+    },
+    {
+      "nation": "skerrow",
+      "type": "army",
+      "province": "kel"
+    },
+    {
+      "nation": "skerrow",
+      "type": "fleet",
+      "province": "quo"
+    }
+  ]
+}

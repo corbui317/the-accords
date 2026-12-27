@@ -6,6 +6,7 @@ import {
   CompassRose,
   Frame,
   PencilArrow,
+  Scenery,
   TitlePlate,
   UnitToken,
   ink,
@@ -180,6 +181,7 @@ export function Board({
                 <path key={p.id} d={art.shapes[p.id]} fill="url(#waves)" />
               ))}
           </g>
+          {art.scenery && <Scenery {...art.scenery} />}
           <rect
             x={0}
             y={0}

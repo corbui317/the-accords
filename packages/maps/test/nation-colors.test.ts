@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { europe } from '../src/index.ts';
+import { europe, orrenmark } from '../src/index.ts';
 
 // Machado et al. (2009) colour-vision matrices at full severity, applied in linear RGB.
 const deficiencies = {
@@ -43,8 +43,8 @@ function lab(hex: string, m?: readonly (readonly number[])[]): number[] {
   return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
 }
 
-describe('Nation colours', () => {
-  const colors = europe.nations.map((n) => [n.id, n.color] as const);
+describe.each([europe, orrenmark])('$name Nation colours', (map) => {
+  const colors = map.nations.map((n) => [n.id, n.color] as const);
 
   it.each([['normal vision', undefined], ...Object.entries(deficiencies)])(
     'are clearly different under %s',

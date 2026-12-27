@@ -202,6 +202,16 @@ export function TitlePlate({
   );
 }
 
+/** Mountains from the Map's drawing: not a Province, so nothing to tap. */
+export function Scenery({ ground, peaks }: { ground: string; peaks: string }) {
+  return (
+    <g pointerEvents="none" data-board-part="scenery" stroke={ink} strokeLinejoin="round">
+      <path d={ground} fill="#d6c8a2" strokeWidth={1.3} />
+      <path d={peaks} fill={paperLand} strokeWidth={1.3} strokeLinecap="round" />
+    </g>
+  );
+}
+
 /** A small deterministic number from text, so each arrow wobbles the same way on every render. */
 function hash(text: string) {
   let h = 0;

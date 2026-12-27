@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { artCatalogue, catalogue } from '@accords/maps';
 import type { MapArt } from '@accords/maps';
 import type { MapData } from '@accords/engine';
-import { ink, provinceFill } from './BoardArt';
+import { Scenery, ink, provinceFill } from './BoardArt';
 import type { NationAssignment } from './game-service';
 import { games } from './games';
 import { navigate } from './router';
@@ -53,6 +53,7 @@ function MapPicture({ map, art }: { map: MapData; art: MapArt }) {
           strokeLinejoin="round"
         />
       ))}
+      {art.scenery && <Scenery {...art.scenery} />}
     </svg>
   );
 }
